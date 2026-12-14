@@ -114,7 +114,7 @@ Hinweise:
 | Raumklima (Temperatur, Luftfeuchte, Luftqualität) neben dem Außenwetter | AHT21 + ENS160 | gut; Figur kann reagieren („Lüften!“ bei schlechtem AQI, schwitzen/frieren) |
 | MP3-Musik abspielen | microSD + ES8311 + FM8002E + Lautsprecher, Bibliothek ESP32-audioI2S | gut; Freenove-Beispiel `Sketch_07.1_Music` spielt MP3 von SD |
 | Internetradio | WLAN + Audio | gut |
-| Sprachbefehle („Licht an“, „Wetter?“) | Mikrofon über ES8311 | möglich: lokal per Wake-Word/Befehlserkennung (ESP-SR, nur ESP-IDF) oder über einen Cloud-/LLM-Dienst; Freenove liefert eine Xiaozhi-AI-Firmware mit |
+| Sprachbefehle („Licht an“, „Wetter?“) | Mikrofon über ES8311 | möglich: lokal per Wake-Word/Befehlserkennung (ESP-SR, nur ESP-IDF) oder über einen Cloud-/LLM-Dienst; Freenove liefert eine Xiaozhi-AI-Firmware mit. Konzept „Nachrichten per Sprachbefehl“: [KONZEPT.md](KONZEPT.md) |
 | Figur spricht/gibt Töne | Lautsprecher | gut (Sound-Effekte von SD, TTS über Dienst) |
 | Lampe steuern | WLAN (HTTP/MQTT, z. B. Shelly, Tasmota, WLED, Home Assistant, Hue-Bridge) oder BLE | gut; per Touch, Sprache oder Automatik (z. B. Lampe an bei Dunkelheit laut Uhrzeit) |
 | Lampe direkt verdrahtet (Relais/MOSFET) | GPIO 2 oder 3 | möglich, aber nur mit Kleinspannung bzw. fertigem Relaismodul |
