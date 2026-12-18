@@ -4,7 +4,7 @@ Hardware-Grundlage: [HARDWARE.md](HARDWARE.md) (Freenove ESP32-S3 Display 2,8", 
 
 ## Funktion: Nachrichten per Sprachbefehl (Variante A)
 
-Ziel: Der Nutzer sagt das Wake-Word und dann „Nachrichten“. DeskBuddy lädt die neueste Folge eines
+Ziel: Der Nutzer sagt das Wake-Word und dann **„newsletter“** (festgelegt am 18.12.2026). DeskBuddy lädt die neueste Folge eines
 Nachrichten-Podcasts und spielt sie über den Lautsprecher ab. Es werden **fertige MP3-Dateien** aus einem
 Podcast-RSS-Feed abgespielt. **Text-zu-Sprache ist nicht Teil dieser Variante.**
 
@@ -15,7 +15,7 @@ Mikrofon (ES8311) ─► AFE (Rauschunterdrückung) ─► WakeNet: Wake-Word er
    │                                                  │
    │                         Figur hört zu, RGB-LED blau, Ton „Pling“
    ▼                                                  ▼
-MultiNet: Befehl „Nachrichten“ (offline, ca. 5 s Zeitfenster)
+MultiNet: Befehl „newsletter“ (offline, ca. 5 s Zeitfenster)
    │
    ▼
 HTTPS: RSS-Feed laden ─► erstes <item> ─► <enclosure url="…mp3">
@@ -51,12 +51,9 @@ Mehrere Feeds sind über weitere Befehle möglich, zum Beispiel ein zweiter Befe
 
 ### Wichtige Einschränkungen
 
-1. **MultiNet versteht nur Englisch und Chinesisch.** Ein deutsches Befehlswort „Nachrichten“ wird offline
-   nicht zuverlässig erkannt. Möglichkeiten, Empfehlung zuerst:
-   - **a)** Englischer Befehl, zum Beispiel „news“ oder „play news“. Funktioniert sofort.
-   - **b)** Ohne MultiNet: Das Wake-Word allein startet die Nachrichten. Spart Speicher, aber nur ein Befehl ist möglich.
-   - **c)** „Nachrichten“ als lautschriftnahe englische Schreibweise in MultiNet eintragen (zum Beispiel
-     „nah krish ten“). Das muss ausprobiert werden, eine Erkennungsrate ist nicht zugesagt.
+1. **MultiNet versteht nur Englisch und Chinesisch.** Ein deutsches Befehlswort „Nachrichten“ würde offline
+   nicht zuverlässig erkannt. **Entschieden:** Der Befehl ist das englische Wort **„newsletter“**. Es wird in
+   MultiNet als Befehl eingetragen und startet die Wiedergabe der neuesten Folge.
 2. **Eigenes Wake-Word „Hey Buddy“** braucht ein trainiertes Modell (Espressif-Dienst oder TTS-Training,
    für Deutsch noch nicht verfügbar). Für den Start reicht ein fertiges Wort.
 3. **ESP-SR läuft am stabilsten unter ESP-IDF.** Der Arduino-Core 3.x bringt die Bibliothek `ESP_SR` mit
@@ -80,28 +77,28 @@ Mehrere Feeds sind über weitere Befehle möglich, zum Beispiel ein zweiter Befe
 
 ## Anwendung: Digitaler Bilderrahmen
 
-Ziel: DeskBuddy zeigt hochgeladene Bilder im Wechsel (Standard alle **30 Sekunden**). Hochladen, Sortieren
+Ziel: DeskBuddy zeigt hochgeladene Bilder im Wechsel (Standard alle **30 Sekunden**, einstellbar 5–300 Sekunden). Hochladen, Sortieren
 und Löschen erfolgen über eine eigene Webseite, die DeskBuddy im WLAN bereitstellt.
 
 ### Bedienung am Gerät
 
 - Der Bilderrahmen ist ein eigener Modus neben der Figur. Er wird per Touch-Menü oder Webseite gestartet.
 - Wischen nach links oder rechts zeigt das nächste oder vorherige Bild, Tippen beendet den Modus.
-- Ohne Bilder zeigt DeskBuddy einen Hinweis mit der Adresse der Webseite.
-- Optional: Nachts (feste Uhrzeiten) wird das Hintergrundlicht über GPIO 45 gedimmt oder abgeschaltet.
+- Ohne Bilder zeigt DeskBuddy die Augen (siehe [Ruheansicht](#ruheansicht-augen-folgen-dem-radar)). Ein Tippen blendet
+  10 Sekunden lang die Adresse der Webseite ein.
+- Bildschirm-Aus-Zeiten gelten auch hier, siehe [WEBOBERFLAECHE.md](WEBOBERFLAECHE.md#bildschirmzeiten-bildschirm-aus).
 
 ### Webseite
 
-- Erreichbar unter `http://deskbuddy.local` (mDNS) oder über die IP-Adresse, die DeskBuddy beim Start anzeigt.
-- Die Seiten liegen als HTML/JS/CSS im Flash (LittleFS) und brauchen kein Internet.
-- Webserver: `ESPAsyncWebServer`. Andere Tabs (Wetter, Lampe, Einstellungen) kommen später hinzu.
+Hosting, Einrichtung, PIN-Zugang und Einstellungen sind in [WEBOBERFLAECHE.md](WEBOBERFLAECHE.md) beschrieben.
+Upload geht vom PC (Dateiauswahl oder Drag & Drop) und vom Smartphone (Galerie oder Kamera).
 
 **Tab „Digital Bilder“**
 
 | Element | Funktion |
 |---|---|
 | Button „Neues Bild hochladen“ | Dateiauswahl, mehrere Dateien möglich, mit Vorschau der optimierten Fassung und Fortschrittsbalken |
-| Wechselintervall | Eingabe in Sekunden, Standard 30, erlaubt 5 s bis 24 h |
+| Wechselintervall | Schieberegler + Eingabe in Sekunden, Standard 30, erlaubt **5 bis 300 s** |
 | Reihenfolge | Auswahl: Datum & Uhrzeit (alt → neu / neu → alt), Dateiname (A → Z / Z → A) |
 | Darstellung | „Füllen“ (zuschneiden, Standard) oder „Einpassen“ (schwarze Ränder) |
 | Bilderliste | Miniatur, Dateiname, Datum & Uhrzeit, Größe in KB, Button „Löschen“ mit Rückfrage |
@@ -122,27 +119,27 @@ Gründe:
 Ablauf im Browser:
 
 1. Datei mit `createImageBitmap` laden.
-2. Auf ein `<canvas>` mit **240 × 320** zeichnen (bzw. 320 × 240, wenn das Display quer betrieben wird).
-   Bei „Füllen“ wird mittig zugeschnitten, bei „Einpassen“ werden Ränder ergänzt. Die Ausrichtung des Displays
-   ist eine Einstellung.
+2. Zweimal auf ein `<canvas>` zeichnen: **240 × 320** (hochkant) und **320 × 240** (quer).
+   Bei „Füllen“ wird mittig zugeschnitten, bei „Einpassen“ werden Ränder ergänzt. Beide Fassungen werden gespeichert,
+   damit ein Wechsel der Display-Ausrichtung (Standard hochkant) ohne neuen Upload funktioniert.
 3. Als **JPEG** mit Qualität 0,85 exportieren (`canvas.toBlob(…, "image/jpeg", 0.85)`), Ergebnis ca. 20–40 KB.
    Baseline-JPEG, nicht progressiv, damit der Decoder auf dem ESP es lesen kann.
 4. Aufnahmedatum aus EXIF lesen (`DateTimeOriginal`, z. B. mit der kleinen Bibliothek `exifr`). Fehlt es,
    wird `file.lastModified` genommen.
-5. Hochladen als `multipart/form-data` mit dem Originaldateinamen und dem Datum.
+5. Hochladen als `multipart/form-data` mit beiden Fassungen, dem Originaldateinamen und dem Datum.
 
-Der ESP prüft trotzdem: Dateityp JPEG, Größe höchstens 200 KB, Maße genau 240 × 320 oder 320 × 240.
+Der ESP prüft trotzdem: Dateityp JPEG, Größe höchstens 200 KB je Fassung, Maße genau 240 × 320 (Feld `hoch`) und 320 × 240 (Feld `quer`).
 Alles andere lehnt er mit einer Fehlermeldung ab.
 
 ### Speicherort und Grenzen
 
 | Speicher | Platz | Bilder (ca. 30 KB je Bild) | Bewertung |
 |---|---|---|---|
-| **microSD** (`/bilder/`) | je nach Karte, z. B. 8 GB | mehrere 10 000 | **Empfohlen.** Über SDMMC (GPIO 38–41, 47, 48), stört das Display nicht |
-| Flash, LittleFS-Partition | ca. 4–6 MB (16 MB minus 2 × App für Updates und Sprachmodelle) | ca. 150 | Notlösung ohne SD-Karte |
+| **microSD** (`/bilder/`) | je nach Karte, z. B. 8 GB | mehrere 10 000 (je Bild zwei Fassungen) | **Empfohlen.** Über SDMMC (GPIO 38–41, 47, 48), stört das Display nicht |
+| Flash, LittleFS-Partition | ca. 4–6 MB (16 MB minus 2 × App für Updates und Sprachmodelle) | ca. 75 | Notlösung ohne SD-Karte |
 
 - Die Firmware nutzt die SD-Karte, wenn eine steckt, sonst LittleFS. Die Webseite zeigt an, welcher Speicher verwendet wird.
-- SD-Karte FAT32-formatiert. Dateinamen auf der Karte vergibt der ESP (`0001.jpg`, `0002.jpg`, …). Der
+- SD-Karte FAT32-formatiert. Dateinamen auf der Karte vergibt der ESP (`0001_h.jpg` und `0001_q.jpg`, `0002_h.jpg`, …). Der
   Originalname wird nur im Index gespeichert, so gibt es keine Probleme mit Umlauten oder Sonderzeichen.
 - Grenzen: höchstens 200 KB je Bild, Upload wird bei weniger als 1 MB freiem Platz abgelehnt, Liste der Webseite
   wird ab 500 Bildern seitenweise geladen.
@@ -153,14 +150,14 @@ Alles andere lehnt er mit einer Fehlermeldung ab.
 
 ```json
 [
-  { "id": 12, "datei": "0012.jpg", "name": "Urlaub Strand.jpg",
+  { "id": 12, "hoch": "0012_h.jpg", "quer": "0012_q.jpg", "name": "Urlaub Strand.jpg",
     "aufgenommen": "2026-08-03T14:22:00", "hochgeladen": "2026-12-14T12:01:33", "kb": 31 }
 ]
 ```
 
 - Sortierung „Datum & Uhrzeit“ nutzt `aufgenommen`, Sortierung „Dateiname“ nutzt `name` (ohne Groß-/Kleinschreibung).
 - Einstellungen (Intervall, Reihenfolge, Darstellung, Ausrichtung) liegen im NVS (`Preferences`) und bleiben
-  nach einem Neustart erhalten.
+  nach einem Neustart erhalten. Schlüssel und Bereiche: [WEBOBERFLAECHE.md](WEBOBERFLAECHE.md#5-einstellungen).
 - Für den Upload-Zeitstempel holt DeskBuddy die Uhrzeit per NTP (`Europe/Berlin`).
 
 ### Schnittstelle (REST)
@@ -168,10 +165,12 @@ Alles andere lehnt er mit einer Fehlermeldung ab.
 | Methode | Pfad | Zweck |
 |---|---|---|
 | GET | `/api/bilder` | Liste aller Bilder in der eingestellten Reihenfolge, dazu Speicherbelegung |
-| POST | `/api/bilder` | neues Bild hochladen (multipart: `bild`, `name`, `aufgenommen`) |
+| POST | `/api/bilder` | neues Bild hochladen (multipart: `hoch`, `quer`, `name`, `aufgenommen`) |
 | DELETE | `/api/bilder/{id}` | Bild und Indexeintrag löschen |
 | GET | `/bilder/{datei}` | Bild selbst, wird auch als Miniatur in der Liste angezeigt |
-| GET / PUT | `/api/bilderrahmen` | Einstellungen lesen / speichern (`intervall_s`, `reihenfolge`, `darstellung`, `ausrichtung`) |
+
+Einstellungen (Intervall, Reihenfolge, Darstellung) laufen über `/api/einstellungen`, siehe
+[WEBOBERFLAECHE.md](WEBOBERFLAECHE.md#6-schnittstelle-rest). Alle Aufrufe brauchen eine PIN-Sitzung.
 
 ### Anzeige auf dem ESP
 
@@ -183,13 +182,14 @@ Alles andere lehnt er mit einer Fehlermeldung ab.
 
 ### Sicherheit
 
-- Die Webseite ist nur im eigenen WLAN erreichbar. Optional schützt ein Passwort (HTTP Basic Auth) die Änderungen
-  (Upload, Löschen, Einstellungen).
+- Die Webseite ist nur im eigenen WLAN erreichbar und durch eine PIN geschützt, die bei der Einrichtung festgelegt
+  wird (siehe [WEBOBERFLAECHE.md](WEBOBERFLAECHE.md#3-zugang-mit-pin)).
 
 ### Abnahmekriterien
 
 - Ein Handyfoto (JPEG, 12 MP, hochkant) wird hochgeladen und erscheint richtig gedreht und ohne Verzerrung in 240 × 320.
-- Die gespeicherte Datei ist kleiner als 60 KB.
+- Jede gespeicherte Fassung ist kleiner als 60 KB.
+- Nach dem Umstellen auf Quer erscheint dasselbe Bild ohne neuen Upload richtig im Querformat.
 - Ohne Änderung wechseln die Bilder alle 30 Sekunden. Ein geändertes Intervall gilt ohne Neustart.
 - Die Reihenfolge nach Datum & Uhrzeit und nach Dateiname stimmt in beide Richtungen.
 - Ein gelöschtes Bild verschwindet aus der Liste, von der Karte und aus dem Wechsel.
@@ -200,3 +200,72 @@ Alles andere lehnt er mit einer Fehlermeldung ab.
 1. **Nixplay** – WLAN-Bilderrahmen, Bilder per App und Web hochladen, Wechselintervall einstellbar.
 2. **Aura Frame** – WLAN-Bilderrahmen mit App, Bilder werden für den Rahmen optimiert.
 3. **Google Nest Hub (Fotorahmen-Modus)** – Smart Display, das im Ruhezustand Fotos wechselt.
+
+## Ruheansicht: Augen folgen dem Radar
+
+Ziel: Wenn kein Bilderrahmen läuft (oder keine Bilder vorhanden sind), zeigt DeskBuddy zwei animierte Augen.
+Sie schauen zu der Person, die der Radarsensor **RD-03D** erkennt.
+
+Anschluss und Pins: [HARDWARE.md](HARDWARE.md#radarsensor-rd-03d). Kurz: UART-Buchse, GPIO 44 (RX) / 43 (TX),
+5 V von Pin 1 der Buchse, funktioniert nur bei USB-Versorgung zuverlässig.
+
+### Darstellung
+
+- Zwei abgerundete Augen mit Pupillen, 2D gezeichnet in einen Puffer im PSRAM, 30 Bilder pro Sekunde.
+- Blinzeln zufällig alle 3–7 Sekunden, Augenlider für Stimmungen (wach, müde, überrascht).
+- Farbe einstellbar (Standard Cyan). Ausrichtung hochkant oder quer wie das Display.
+- Die 3D-Figur bleibt als eigene Ansicht erhalten; die Augen sind die Standard-Ruheansicht.
+
+### Radar → Blickrichtung
+
+| Radarwert | Wirkung |
+|---|---|
+| Winkel `atan2(x, y)` von −60° bis +60° | Pupillen links/rechts (linear auf den Augenbereich abgebildet) |
+| Entfernung `√(x² + y²)` | nah (< 0,5 m): Augen weit offen, Pupillen groß; fern (> 3 m): Pupillen kleiner |
+| mehrere Ziele (bis 3) | das nächste Ziel zählt, Wechsel erst wenn ein anderes Ziel 0,3 m näher ist |
+| neues Ziel nach langer Pause | kurz „überrascht“ (weit offen) |
+
+- Glättung: Messwerte kommen ca. 10-mal pro Sekunde, die Pupille folgt mit Filter (α ≈ 0,2) und begrenzter
+  Geschwindigkeit, damit sie nicht zittert.
+- Der RD-03D misst nur in **einer Ebene** (links/rechts und Entfernung, keine Höhe). Oben/unten bleibt fest.
+- Einbau: Radar mit der Antennenfläche nach vorn, waagerecht zur Hochkant-Ausrichtung. Sitzt er seitenverkehrt,
+  hilft die Einstellung „Radar spiegeln“. Wird das Gerät quer gestellt, dreht sich das Radar mit und misst dann
+  oben/unten statt links/rechts; für Querbetrieb muss das Radar passend eingebaut werden.
+
+### Ohne Ziel
+
+- Der RD-03D arbeitet mit Bewegung (Doppler). **Wer still am Schreibtisch sitzt, verschwindet oft aus der Messung.**
+- Darum: Ziel weg → 3 Sekunden letzte Position halten → langsam zur Mitte → gelegentliche Blicke zur Seite.
+- Nach 5 Minuten ohne Ziel: Augen halb geschlossen („müde“). Nächste Bewegung weckt sie.
+- Keine Radardaten (Sensor fehlt, Akkubetrieb ohne 5 V): Augen laufen nur mit eigener Animation, kein Fehler am Display.
+
+### Auslesen in der Firmware
+
+```cpp
+// Serial = USB-CDC (Log), Serial0 = UART0 auf der UART-Buchse
+Serial0.setRxBufferSize(512);
+Serial0.begin(256000, SERIAL_8N1, 44, 43);   // RX 44 ◄ Radar TX, TX 43 ► Radar RX
+delay(500);
+const uint8_t multi[] = {0xFD,0xFC,0xFB,0xFA, 0x02,0x00, 0x90,0x00, 0x04,0x03,0x02,0x01};
+Serial0.write(multi, sizeof multi);           // Mehrziel-Modus (0x80 = Einzelziel)
+```
+
+- Datenrahmen 30 Byte: Kopf `AA FF 03 00`, drei Ziele zu je 8 Byte, Ende `55 CC`. Leeres Ziel = 8 Null-Bytes.
+- Je Ziel: X (mm), Y (mm), Geschwindigkeit, Auflösung, jeweils 16 Bit Little Endian.
+- **Vorzeichen ist kein Zweierkomplement:** oberstes Bit gesetzt = positiv, sonst negativ, die unteren 15 Bit sind der Betrag.
+- Eigene Task auf Kern 0, liest den Puffer, sucht den Kopf, prüft das Ende und schreibt das Ergebnis mutex-geschützt
+  für die Zeichen-Task auf Kern 1.
+- Die Werte und den Befehl vor dem Einbau mit dem echten Sensor prüfen: Es gibt eine V2 des Moduls mit
+  geänderter Firmware.
+
+### Abnahmekriterien
+
+- Eine Person läuft in 1–2 m Abstand von links nach rechts, die Pupillen folgen ohne Zittern.
+- Bei zwei Personen schauen die Augen zur näheren.
+- Ohne Radar (Stecker gezogen) laufen die Augen weiter, ohne Fehlermeldung.
+
+### Ähnliche bekannte Anwendungen
+
+1. **Emo (Living.ai)** – Desktop-Roboter mit animierten Augen, der Personen mit dem Blick folgt.
+2. **Eilik (Energize Lab)** – kleiner Schreibtisch-Roboter mit Display-Augen und Stimmungen.
+3. **FluxGarage RoboEyes** – quelloffene Bibliothek für animierte Roboteraugen auf kleinen Displays (Vorbild für Blinzeln und Stimmungen).
