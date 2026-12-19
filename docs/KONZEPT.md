@@ -124,7 +124,7 @@ Ablauf im Browser:
    damit ein Wechsel der Display-Ausrichtung (Standard hochkant) ohne neuen Upload funktioniert.
 3. Als **JPEG** mit Qualität 0,85 exportieren (`canvas.toBlob(…, "image/jpeg", 0.85)`), Ergebnis ca. 20–40 KB.
    Baseline-JPEG, nicht progressiv, damit der Decoder auf dem ESP es lesen kann.
-4. Aufnahmedatum aus EXIF lesen (`DateTimeOriginal`, z. B. mit der kleinen Bibliothek `exifr`). Fehlt es,
+4. Aufnahmedatum aus EXIF lesen (`DateTimeOriginal`, kleiner eigener Leser ohne Bibliothek). Fehlt es,
    wird `file.lastModified` genommen.
 5. Hochladen als `multipart/form-data` mit beiden Fassungen, dem Originaldateinamen und dem Datum.
 

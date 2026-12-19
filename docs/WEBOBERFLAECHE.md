@@ -10,7 +10,7 @@ Bilderrahmen hochgeladen und alle Einstellungen geändert. Die Seite funktionier
 | Punkt | Umsetzung |
 |---|---|
 | Webserver | `ESPAsyncWebServer` (gepflegter Fork `ESP32Async/ESPAsyncWebServer`) auf Port 80 |
-| Dateien | HTML, CSS und JS liegen gzip-komprimiert in LittleFS (`/www/index.html.gz` usw.) und werden mit `Content-Encoding: gzip` ausgeliefert. Kein CDN, kein Internet nötig. Bibliotheken wie `exifr` werden mitgeliefert. |
+| Dateien | HTML, CSS und JS liegen in LittleFS (`/www/`). Kein CDN, kein Internet nötig. Das Aufnahmedatum liest ein kleiner eigener EXIF-Leser im Browser. gzip-Kompression ist eine spätere Optimierung. |
 | Aufbau | Eine Seite mit Tabs (kein Framework, reines HTML/JS), mobil zuerst gestaltet, Daten per JSON-REST (Abschnitt 6) |
 | Adresse | `http://deskbuddy.local` (mDNS) oder die IP-Adresse. Manche Android-Geräte lösen `.local` nicht auf, dann gilt die IP. |
 | Adresse finden | Das Display zeigt nach dem Start und nach Antippen des Info-Symbols die IP-Adresse und einen QR-Code mit der URL. |
@@ -68,14 +68,58 @@ Neustart im Heim-WLAN, Display zeigt IP und QR-Code
 **Grenze:** Die Seite läuft über HTTP. Im eigenen WLAN ist das üblich, die PIN geht aber unverschlüsselt durchs
 WLAN. HTTPS mit selbst signiertem Zertifikat ist nicht geplant (Browser-Warnungen, Speicherbedarf).
 
-## 4. Seitenaufbau
+## 4. Seitenaufbau (Layout A, gewählt am 19.12.2026)
 
-| Tab | Inhalt |
+Ausgelegt für einen Bildschirm mit **1280 × 720** ohne Scrollen der ganzen Seite. Nur lange Listen (Bilder)
+scrollen innerhalb ihres Bereichs. Auf dem Smartphone rutscht das Menü nach oben als Leiste.
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ DeskBuddy        ● WLAN -58 dBm   Fr 19.12. 14:32   Speicher SD 12 %  [Abmelden] │  Kopfzeile 56 px
+├───────────────┬──────────────────────────────────────────────────────────────┤
+│ ▸ Übersicht    │                                                              │
+│   Bilder       │                Inhalt der gewählten Seite                    │
+│   Musik        │                                                              │
+│   Lampe        │      (Karten, Formulare, Bilderliste mit eigenem Scrollen)    │
+│   Anzeige &    │                                                              │
+│   Zeiten       │                                                              │
+│   WLAN & PIN   │                                                              │
+│                │                                                              │
+│ v0.1.0         │                                                              │
+└───────────────┴──────────────────────────────────────────────────────────────┘
+  Menü 220 px              Inhaltsbereich 1060 × 664 px
+```
+
+| Menüpunkt | Inhalt |
 |---|---|
-| Start | aktuelle Ansicht (Augen / Bilderrahmen), Uhrzeit, WLAN-Signal, Speicher, Firmware-Version; Knöpfe „Bilderrahmen starten“ und „Augen zeigen“ |
-| Bilder | Upload, Bilderliste, Reihenfolge, Darstellung (wie in [KONZEPT.md](KONZEPT.md#anwendung-digitaler-bilderrahmen)) |
-| Einstellungen | Display, Bildschirmzeiten, Bilderrahmen, Augen/Radar, Sicherheit (Abschnitt 5) |
-| später | Wetter, Lampe, Nachrichten-Feed |
+| Übersicht | aktuelle Ansicht (Augen / Bilderrahmen) mit Umschalter, Uhrzeit, WLAN-Signal, Speicher, Radar-Status, Firmware-Version |
+| Bilder | Upload (Knopf + Drag & Drop), Bilderliste als Raster mit Miniaturen, Reihenfolge, Darstellung (wie in [KONZEPT.md](KONZEPT.md#anwendung-digitaler-bilderrahmen)) |
+| Musik | Platzhalter, folgt mit dem MP3-Player |
+| Lampe | Platzhalter, folgt mit der Lampensteuerung |
+| Anzeige & Zeiten | Ausrichtung, Helligkeit, Bildschirm-Aus-Zeiten, Wachzeit nach Touch, Bildwechsel-Intervall, Augen/Radar (Abschnitt 5) |
+| WLAN & PIN | PIN ändern, alle Geräte abmelden, WLAN neu einrichten, Neustart, Werkszustand |
+
+### Display (Layout A)
+
+```
+Hochkant 240 × 320              Quer 320 × 240
+┌────────────────────┐          ┌──────────────────────────────┐
+│14:32  ☁ 4°C     ▂▄▆│ 24 px    │14:32   ☁ 4°C              ▂▄▆│ 24 px
+├────────────────────┤          ├──────────────────────────────┤
+│                    │          │                              │
+│    ▄▄▄▄    ▄▄▄▄    │          │        ▄▄▄▄      ▄▄▄▄         │
+│    ████    ████    │ 248 px   │        ████      ████         │ 176 px
+│    ▀▀▀▀    ▀▀▀▀    │          │        ▀▀▀▀      ▀▀▀▀         │
+│                    │          │                              │
+├────────────────────┤          ├──────────────────────────────┤
+│   ◀◀    ▶ ‖    ▶▶   │ 48 px    │      ◀◀       ▶ ‖       ▶▶     │ 40 px
+└────────────────────┘          └──────────────────────────────┘
+```
+
+- Oben die Statusleiste mit Uhrzeit, Wetter und WLAN-Signal, in der Mitte groß die Augen (oder die 3D-Figur),
+  unten die Musikleiste mit zurück, Play/Pause und vor.
+- Im Bilderrahmen füllt das Foto den ganzen Bildschirm. Ein Tippen blendet Status- und Musikleiste für
+  5 Sekunden über dem Foto ein.
 
 ### Bilder hochladen von PC oder Smartphone
 
