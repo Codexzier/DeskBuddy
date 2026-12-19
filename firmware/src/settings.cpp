@@ -1,3 +1,4 @@
+#include <atomic>
 #include "settings.h"
 #include <Preferences.h>
 #include <freertos/FreeRTOS.h>
@@ -7,7 +8,7 @@ namespace {
 Preferences prefs;
 Settings cur;
 SemaphoreHandle_t mtx;
-volatile uint32_t rev = 1;
+std::atomic<uint32_t> rev{1};
 const char* NS = "deskbuddy";
 
 const char* ORIENT_NAMES[] = {"hochkant", "quer", "hochkant180", "quer180"};

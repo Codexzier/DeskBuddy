@@ -30,7 +30,7 @@
 // Sonstiges
 #define PIN_BOOT_BTN  0
 #define PIN_AMP_EN    1    // low = Verstärker an
-#define PIN_RGB_LED   42
+#define PIN_STATUS_LED 42   // WS2812B
 
 // Radar RD-03D an der UART-Buchse (UART0)
 #define PIN_RADAR_RX  44   // ESP empfängt  <- Radar TX

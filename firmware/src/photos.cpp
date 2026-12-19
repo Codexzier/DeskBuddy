@@ -1,3 +1,4 @@
+#include <atomic>
 #include "photos.h"
 #include "config.h"
 #include <SD_MMC.h>
@@ -12,7 +13,7 @@ bool sd = false;
 fs::FS* store = &LittleFS;
 std::vector<photos::Photo> items;
 uint32_t nextId = 1;
-volatile uint32_t rev = 1;
+std::atomic<uint32_t> rev{1};
 SemaphoreHandle_t mtx;
 const char* INDEX = PHOTO_DIR "/index.json";
 

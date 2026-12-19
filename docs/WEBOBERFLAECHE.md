@@ -194,17 +194,25 @@ Details zur Augen-Animation: [KONZEPT.md](KONZEPT.md#ruheansicht-augen-folgen-de
 
 | Methode | Pfad | Zweck | Sitzung nötig |
 |---|---|---|---|
-| GET | `/api/setup/wlan-scan` | gefundene Netze | nur im Einrichtungsmodus |
-| POST | `/api/setup/wlan` | WLAN testen (`ssid`, `passwort`) | nur im Einrichtungsmodus |
-| POST | `/api/setup/pin` | PIN festlegen, speichern, Neustart | nur im Einrichtungsmodus |
+| GET | `/api/setup/status` | Einrichtungsmodus, PIN vorhanden, Stand des WLAN-Tests | nur im Einrichtungs- oder Rückfallmodus |
+| GET | `/api/setup/wlan-scan` | gefundene Netze (`?neu=1` sucht neu) | nur im Einrichtungs- oder Rückfallmodus |
+| POST | `/api/setup/wlan` | WLAN testen (`ssid`, `passwort`) | nur im Einrichtungs- oder Rückfallmodus |
+| POST | `/api/setup/pin` | PIN festlegen (`pin`, `pin2`) bzw. vorhandene PIN bestätigen (`pin`), speichern, Neustart | nur im Einrichtungs- oder Rückfallmodus |
 | POST | `/api/login` | PIN prüfen, Cookie setzen (`pin`, `merken`) | nein |
 | POST | `/api/logout` | Sitzung beenden | ja |
-| GET | `/api/status` | Ansicht, Uhrzeit, WLAN, Speicher, Version | ja |
+| POST | `/api/abmelden-alle` | alle anderen Sitzungen beenden | ja |
+| GET | `/api/status` | Ansicht, Uhrzeit, WLAN, Speicher, Bilder, Radar, Version | ja |
 | GET / PUT | `/api/einstellungen` | alle Einstellungen als JSON (siehe unten) | ja |
 | PUT | `/api/pin` | PIN ändern (`alt`, `neu`) | ja |
 | POST | `/api/ansicht` | `augen` oder `bilderrahmen` anzeigen | ja |
+| POST | `/api/wlan/neu` | beim nächsten Start Einrichtung (PIN bleibt), Neustart | ja |
+| POST | `/api/werkszustand` | WLAN, PIN, Einstellungen löschen (`pin`), Neustart | ja |
 | POST | `/api/neustart` | Neustart | ja |
-| GET / POST / DELETE | `/api/bilder…`, `/bilder/{datei}` | wie in KONZEPT.md | ja |
+| GET / POST | `/api/bilder` | Liste / Upload (multipart: `name`, `aufgenommen`, Dateien `hoch.jpg`, `quer.jpg`) | ja |
+| DELETE | `/api/bilder/{id}` | Bild löschen | ja |
+| GET | `/bilder/{datei}` | Bild, z. B. `0012_h.jpg` | ja |
+
+Umsetzung: [firmware/](../firmware/README.md).
 
 ```json
 {

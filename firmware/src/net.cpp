@@ -170,6 +170,7 @@ void startScan() {
 
 bool scanResult(String& json) {
   int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_FAILED) WiFi.scanNetworks(true);   // noch nie gestartet oder fehlgeschlagen
   if (n < 0) return false;
   JsonDocument doc;
   JsonArray arr = doc.to<JsonArray>();

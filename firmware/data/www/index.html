@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeskBuddy</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- Anmeldung mit PIN -->
+<div id="login" class="login-wrap hidden">
+  <form class="login" id="loginForm" autocomplete="off">
+    <h2>DeskBuddy</h2>
+    <div class="muted">PIN eingeben</div>
+    <input id="pinInput" class="pin-display" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8"
+           style="width:100%;text-align:center;background:transparent;border:0" aria-label="PIN">
+    <div class="keypad" id="keypad"></div>
+    <label class="switch" style="margin:14px 0 6px"><input type="checkbox" id="remember"> Angemeldet bleiben (30 Tage)</label>
+    <div class="err-text" id="loginErr"></div>
+    <button class="btn primary" style="width:100%;margin-top:6px" type="submit">Anmelden</button>
+  </form>
+</div>
+
+<!-- Layout A -->
+<div id="app" class="app hidden">
+  <header>
+    <div class="logo"><span class="eyes"><i></i><i></i></span> DeskBuddy</div>
+    <div class="status">
+      <span><span class="dot" id="hdrWifiDot"></span><b id="hdrWifi">WLAN</b></span>
+      <span id="hdrTime" class="wide">--</span>
+      <span class="wide">Speicher <b id="hdrStore">--</b></span>
+      <button class="btn" id="logoutBtn">Abmelden</button>
+    </div>
+  </header>
+
+  <nav id="nav">
+    <a href="#uebersicht" data-page="uebersicht"><span class="ico">◉</span>Übersicht</a>
+    <a href="#bilder" data-page="bilder"><span class="ico">▣</span>Bilder</a>
+    <a href="#musik" data-page="musik"><span class="ico">♪</span>Musik</a>
+    <a href="#lampe" data-page="lampe"><span class="ico">✺</span>Lampe</a>
+    <a href="#anzeige" data-page="anzeige"><span class="ico">◐</span>Anzeige &amp; Zeiten</a>
+    <a href="#wlan" data-page="wlan"><span class="ico">⚿</span>WLAN &amp; PIN</a>
+    <div class="version" id="version">v–</div>
+  </nav>
+
+  <main>
+    <!-- Übersicht -->
+    <section class="page" data-page="uebersicht">
+      <h2>Übersicht</h2>
+      <div class="card">
+        <h3>Ansicht am Display</h3>
+        <div class="row">
+          <div class="seg" id="viewSeg">
+            <button data-v="augen">Augen</button>
+            <button data-v="bilderrahmen">Bilderrahmen</button>
+          </div>
+          <span class="muted small">Ohne Bilder zeigt der Bilderrahmen die Augen.</span>
+        </div>
+      </div>
+      <div class="cards">
+        <div class="card"><h3>Uhrzeit</h3><div class="big" id="ovTime">--</div><div class="muted small" id="ovTimeInfo"></div></div>
+        <div class="card"><h3>WLAN</h3><div class="big" id="ovWifi">--</div><div class="muted small" id="ovIp"></div></div>
+        <div class="card"><h3>Speicher</h3><div class="big" id="ovStore">--</div><div class="muted small" id="ovStoreInfo"></div></div>
+        <div class="card"><h3>Bilder</h3><div class="big" id="ovPhotos">--</div><div class="muted small">für den Bilderrahmen</div></div>
+        <div class="card"><h3>Radar RD-03D</h3><div class="big" id="ovRadar">--</div><div class="muted small">Augen folgen der Person</div></div>
+        <div class="card"><h3>Firmware</h3><div class="big" id="ovVersion">--</div><div class="muted small" id="ovHeap"></div></div>
+      </div>
+    </section>
+
+    <!-- Bilder -->
+    <section class="page hidden" data-page="bilder">
+      <div class="photos-top">
+        <div class="drop card" id="drop">
+          <button class="btn primary" id="pickBtn">Bilder hochladen</button>
+          <div class="muted small">oder Bilder hierher ziehen<br>JPEG, PNG, WebP – mehrere möglich</div>
+          <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
+        </div>
+        <div class="card stack">
+          <div class="row">
+            <label class="field"><span>Reihenfolge</span>
+              <select id="order">
+                <option value="datum_auf">Datum &amp; Uhrzeit: alt → neu</option>
+                <option value="datum_ab">Datum &amp; Uhrzeit: neu → alt</option>
+                <option value="name_auf">Dateiname: A → Z</option>
+                <option value="name_ab">Dateiname: Z → A</option>
+              </select>
+            </label>
+            <label class="field"><span>Darstellung beim Hochladen</span>
+              <div class="seg" id="fitSeg">
+                <button data-v="fuellen">Füllen (zuschneiden)</button>
+                <button data-v="einpassen">Einpassen (Ränder)</button>
+              </div>
+            </label>
+            <div class="muted small" id="photoStore" style="margin-left:auto"></div>
+          </div>
+          <div class="queue" id="queue"></div>
+        </div>
+      </div>
+      <div class="grid-wrap"><div class="grid" id="grid"></div><div class="empty hidden" id="gridEmpty">Noch keine Bilder hochgeladen.</div></div>
+    </section>
+
+    <!-- Musik -->
+    <section class="page hidden" data-page="musik">
+      <h2>Musik</h2>
+      <div class="card"><p class="muted">Der MP3-Player folgt in einem eigenen Schritt. Die Musikleiste am Display ist schon vorbereitet.</p></div>
+    </section>
+
+    <!-- Lampe -->
+    <section class="page hidden" data-page="lampe">
+      <h2>Lampe</h2>
+      <div class="card"><p class="muted">Die Lampensteuerung folgt in einem eigenen Schritt.</p></div>
+    </section>
+
+    <!-- Anzeige & Zeiten -->
+    <section class="page hidden" data-page="anzeige">
+      <div class="row"><h2 style="margin:0">Anzeige &amp; Zeiten</h2>
+        <div class="form-actions" style="margin-left:auto"><span class="err-text" id="setErr"></span><button class="btn primary" id="saveSettings">Speichern</button></div>
+      </div>
+      <div class="form-grid">
+        <div class="card">
+          <h3>Display</h3>
+          <label class="field"><span>Ausrichtung</span>
+            <div class="seg" id="orientSeg">
+              <button data-v="hochkant">Hochkant</button>
+              <button data-v="quer">Quer</button>
+              <button data-v="hochkant180">Hochkant 180°</button>
+              <button data-v="quer180">Quer 180°</button>
+            </div>
+          </label>
+          <label class="field"><span>Helligkeit <b id="brightVal"></b></span>
+            <input type="range" id="bright" min="10" max="100" step="5">
+          </label>
+        </div>
+        <div class="card">
+          <h3>Bildschirm aus</h3>
+          <label class="switch"><input type="checkbox" id="offOn"> Bildschirm zeitweise ausschalten</label>
+          <div class="row">
+            <label class="field"><span>Aus von</span><input type="time" id="offFrom"></label>
+            <label class="field"><span>bis</span><input type="time" id="offTo"></label>
+          </div>
+          <label class="field"><span>Nach Berührung an für <b id="wakeVal"></b></span>
+            <input type="range" id="wake" min="30" max="1800" step="30">
+          </label>
+        </div>
+        <div class="card">
+          <h3>Bilderrahmen</h3>
+          <label class="field"><span>Bild wechseln alle <b id="intVal"></b></span>
+            <div class="row"><input type="range" id="interval" min="5" max="300" step="5">
+              <input type="number" id="intervalNum" min="5" max="300" style="width:80px"> <span class="muted">Sekunden</span></div>
+          </label>
+        </div>
+        <div class="card">
+          <h3>Augen &amp; Radar</h3>
+          <label class="switch"><input type="checkbox" id="radarOn"> Augen folgen dem Radar</label>
+          <label class="switch"><input type="checkbox" id="mirror"> Radar spiegeln (links/rechts)</label>
+          <label class="field"><span>Augenfarbe</span><input type="color" id="eyeColor"></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- WLAN & PIN -->
+    <section class="page hidden" data-page="wlan">
+      <h2>WLAN &amp; PIN</h2>
+      <div class="cols">
+        <form class="card stack" id="pinForm" autocomplete="off">
+          <h3>PIN ändern</h3>
+          <label class="field"><span>Alte PIN</span><input type="password" inputmode="numeric" id="pinOld" maxlength="8"></label>
+          <label class="field"><span>Neue PIN (4–8 Ziffern)</span><input type="password" inputmode="numeric" id="pinNew" maxlength="8"></label>
+          <label class="field"><span>Neue PIN wiederholen</span><input type="password" inputmode="numeric" id="pinNew2" maxlength="8"></label>
+          <div class="err-text" id="pinErr"></div>
+          <div><button class="btn primary" type="submit">PIN ändern</button></div>
+        </form>
+        <div class="stack">
+          <div class="card stack">
+            <h3>WLAN</h3>
+            <div id="wifiInfo" class="muted"></div>
+            <div><button class="btn" id="wifiNew">WLAN neu einrichten</button></div>
+            <div class="muted small">DeskBuddy startet dann als Access Point und zeigt die Zugangsdaten am Display. Die PIN bleibt.</div>
+          </div>
+          <div class="card stack">
+            <h3>Geräte und System</h3>
+            <div class="row">
+              <button class="btn" id="logoutAll">Alle anderen Geräte abmelden</button>
+              <button class="btn" id="reboot">Neustart</button>
+              <button class="btn danger" id="factory">Werkszustand</button>
+            </div>
+            <div class="muted small">Werkszustand löscht WLAN, PIN und Einstellungen. Die Bilder bleiben erhalten.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

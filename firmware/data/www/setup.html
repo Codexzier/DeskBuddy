@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeskBuddy einrichten</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="setup">
+  <h2>DeskBuddy einrichten</h2>
+  <div class="steps"><span id="st1" class="on"></span><span id="st2"></span><span id="st3"></span></div>
+
+  <!-- Schritt 1: WLAN -->
+  <div class="card stack" id="step1">
+    <h3>Schritt 1 · WLAN</h3>
+    <div class="row"><span class="muted small" style="flex:1">Gefundene Netze</span><button class="btn" id="rescan" type="button">Neu suchen</button></div>
+    <div class="netlist" id="nets"><div class="muted small">Suche läuft …</div></div>
+    <label class="field"><span>Netzname (SSID), auch für versteckte Netze</span><input type="text" id="ssid" autocomplete="off" autocapitalize="off"></label>
+    <label class="field"><span>WLAN-Passwort</span><input type="password" id="pass" autocomplete="off"></label>
+    <label class="switch small"><input type="checkbox" id="showPass"> Passwort anzeigen</label>
+    <div class="err-text" id="err1"></div>
+    <button class="btn primary" id="connect" type="button">Verbinden</button>
+  </div>
+
+  <!-- Schritt 2: PIN -->
+  <div class="card stack hidden" id="step2">
+    <h3>Schritt 2 · PIN</h3>
+    <div class="ok-text" id="wifiOk"></div>
+    <div id="pinNewBox" class="stack">
+      <div class="muted small">Mit dieser PIN meldest du dich später an der Webseite an.</div>
+      <label class="field"><span>PIN festlegen (4–8 Ziffern)</span><input type="password" inputmode="numeric" maxlength="8" id="pin"></label>
+      <label class="field"><span>PIN wiederholen</span><input type="password" inputmode="numeric" maxlength="8" id="pin2"></label>
+    </div>
+    <div id="pinOldBox" class="stack hidden">
+      <div class="muted small">Es ist schon eine PIN festgelegt. Zum Speichern des neuen WLANs bitte die PIN eingeben.</div>
+      <label class="field"><span>PIN</span><input type="password" inputmode="numeric" maxlength="8" id="pinOld"></label>
+    </div>
+    <div class="err-text" id="err2"></div>
+    <button class="btn primary" id="savePin" type="button">Speichern</button>
+  </div>
+
+  <!-- Schritt 3: Fertig -->
+  <div class="card stack hidden" id="step3">
+    <h3>Schritt 3 · Fertig</h3>
+    <p>DeskBuddy startet jetzt neu und verbindet sich mit deinem WLAN.</p>
+    <ol class="stack" style="padding-left:20px;margin:0">
+      <li>Wechsle mit diesem Gerät zurück in dein Heim-WLAN.</li>
+      <li>Öffne <b id="addr">http://deskbuddy.local</b> oder <b id="ip"></b>.</li>
+      <li>Melde dich mit deiner PIN an.</li>
+    </ol>
+    <div class="muted small">Die Adresse steht nach dem Neustart auch am Display (Info-Symbol antippen).</div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+let pinExists = false;
+
+async function call(method, url, body) {
+  const opt = { method, headers: {} };
+  if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(url, opt);
+  let d = {};
+  try { d = await r.json(); } catch (e) { /* leer */ }
+  if (!r.ok) throw new Error(d.fehler || 'Fehler ' + r.status);
+  return d;
+}
+
+function step(n) {
+  [1, 2, 3].forEach((i) => {
+    $('#step' + i).classList.toggle('hidden', i !== n);
+    $('#st' + i).classList.toggle('on', i <= n);
+  });
+}
+
+async function scan(neu) {
+  const box = $('#nets');
+  if (neu) box.innerHTML = '<div class="muted small">Suche läuft …</div>';
+  for (let i = 0; i < 20; i++) {
+    const d = await call('GET', '/api/setup/wlan-scan' + (neu && i === 0 ? '?neu=1' : ''));
+    if (d.fertig && !(neu && i === 0)) return showNets(d.netze);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  box.innerHTML = '<div class="muted small">Keine Netze gefunden.</div>';
+}
+
+function showNets(list) {
+  const box = $('#nets');
+  box.innerHTML = '';
+  const seen = new Set();
+  list.sort((a, b) => b.rssi - a.rssi).forEach((n) => {
+    if (seen.has(n.ssid)) return;
+    seen.add(n.ssid);
+    const b = document.createElement('button');
+    b.type = 'button';
+    const name = document.createElement('span');
+    name.textContent = (n.offen ? '' : '🔒 ') + n.ssid;
+    const sig = document.createElement('span');
+    sig.className = 'muted small';
+    sig.textContent = n.rssi + ' dBm';
+    b.append(name, sig);
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#nets button').forEach((x) => x.classList.remove('sel'));
+      b.classList.add('sel');
+      $('#ssid').value = n.ssid;
+      $('#pass').focus();
+    });
+    box.appendChild(b);
+  });
+  if (!seen.size) box.innerHTML = '<div class="muted small">Keine Netze gefunden.</div>';
+}
+
+async function connect() {
+  $('#err1').textContent = '';
+  const ssid = $('#ssid').value.trim();
+  if (!ssid) { $('#err1').textContent = 'Bitte ein Netz wählen oder den Namen eingeben.'; return; }
+  $('#connect').disabled = true;
+  $('#connect').textContent = 'Verbinde …';
+  try {
+    await call('POST', '/api/setup/wlan', { ssid, passwort: $('#pass').value });
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      let s;
+      try { s = await call('GET', '/api/setup/status'); } catch (e) { continue; } // Access Point wechselt evtl. kurz den Kanal
+      if (s.test === 'ok') {
+        $('#wifiOk').textContent = '✓ Verbunden mit ' + ssid + ' (IP ' + s.info + ')';
+        $('#ip').textContent = 'http://' + s.info;
+        step(2);
+        return;
+      }
+      if (s.test === 'fehler') throw new Error(s.info || 'Verbindung fehlgeschlagen');
+    }
+    throw new Error('Keine Antwort. Bitte erneut versuchen.');
+  } catch (err) {
+    $('#err1').textContent = err.message;
+  } finally {
+    $('#connect').disabled = false;
+    $('#connect').textContent = 'Verbinden';
+  }
+}
+
+async function savePin() {
+  $('#err2').textContent = '';
+  let body;
+  if (pinExists) {
+    body = { pin: $('#pinOld').value };
+  } else {
+    const pin = $('#pin').value;
+    if (!/^\d{4,8}$/.test(pin)) { $('#err2').textContent = 'Die PIN muss 4 bis 8 Ziffern haben.'; return; }
+    if (pin !== $('#pin2').value) { $('#err2').textContent = 'Die PINs stimmen nicht überein.'; return; }
+    if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) {
+      if (!confirm('Diese PIN ist leicht zu erraten. Trotzdem verwenden?')) return;
+    }
+    body = { pin, pin2: $('#pin2').value };
+  }
+  try {
+    const d = await call('POST', '/api/setup/pin', body);
+    if (d.ip) $('#ip').textContent = 'http://' + d.ip;
+    step(3);
+  } catch (err) {
+    $('#err2').textContent = err.message;
+  }
+}
+
+$('#rescan').addEventListener('click', () => scan(true));
+$('#connect').addEventListener('click', connect);
+$('#savePin').addEventListener('click', savePin);
+$('#showPass').addEventListener('change', (e) => { $('#pass').type = e.target.checked ? 'text' : 'password'; });
+
+(async () => {
+  try {
+    const s = await call('GET', '/api/setup/status');
+    pinExists = s.pin_vorhanden;
+    $('#pinNewBox').classList.toggle('hidden', pinExists);
+    $('#pinOldBox').classList.toggle('hidden', !pinExists);
+  } catch (e) {
+    $('#err1').textContent = e.message;
+  }
+  scan(false);
+})();
+</script>
+</body>
+</html>
