@@ -9,7 +9,7 @@
 #include <ArduinoJson.h>
 
 namespace {
-net::Mode curMode = net::Mode::Setup;
+net::Mode curMode = net::Mode::Connecting;   // bis net::begin() entscheidet
 DNSServer dns;
 bool apOn = false;
 String apName, apPw;

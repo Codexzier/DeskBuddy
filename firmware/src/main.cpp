@@ -25,9 +25,9 @@ void setup() {
   if (!LittleFS.begin(true)) log_e("LittleFS nicht verfügbar");
   settings::begin();
   auth::begin();
-  ui::begin();
   photos::begin();
   radar::begin();
+  ui::begin();   // erst nach den Modulen, deren Daten die Display-Task liest
 
   // Ohne PIN gilt die Einrichtung als nicht abgeschlossen
   bool forceSetup = settings::forceSetup() || !auth::hasPin();
