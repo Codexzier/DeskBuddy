@@ -27,6 +27,16 @@ struct Settings {
   uint32_t farbe = 0x00E5FF;         // RGB888
   // Ansicht
   ViewMode ansicht = ViewMode::Augen;
+  // Wetter (Open-Meteo), Standard Flensburg
+  String   wetterOrt = "Flensburg";
+  float    wetterLat = 54.7833f;
+  float    wetterLon = 9.4333f;
+  // Lampe (home-lightcontroller auf dem Raspberry Pi)
+  String   lampeAdresse = "";        // z. B. "192.168.178.20:8088" oder "smarthomev3.local:8088"
+  uint32_t lampeFarbe = 0xFF9329;    // warmweiß
+  String   lampeZiel = "all";        // "all" oder MAC eines Empfängers
+  // Musik
+  uint8_t  lautstaerke = 10;         // 0..21
 };
 
 namespace settings {
@@ -36,6 +46,7 @@ void toJson(const Settings& s, JsonObject out);
 // Prüft und übernimmt Änderungen aus JSON (nur vorhandene Felder). Fehler je Feld in errors.
 bool applyJson(JsonObjectConst in, JsonObject errors);
 void setView(ViewMode v);
+void setVolume(uint8_t v);
 uint32_t revision();                  // zählt bei jeder Änderung hoch (für Display-Task)
 
 // WLAN-Zugangsdaten und PIN-Hash liegen im selben Namespace

@@ -7,6 +7,7 @@
 #include "radar.h"
 #include "music.h"
 #include "eyes.h"
+#include "weather.h"
 #include <FS.h>
 #include <LovyanGFX.hpp>
 #include <time.h>
@@ -93,7 +94,6 @@ LGFX_Sprite center(&lcd);
 Eyes eyes;
 
 SemaphoreHandle_t msgMtx;
-String weatherText = "--";
 volatile bool resetConfirmRequested = false;
 String msgTitle, msgLine;
 uint32_t msgUntil = 0;
@@ -202,14 +202,61 @@ String timeText() {
   return b;
 }
 
+// kleines Wettersymbol (16 × 16) aus Grundformen, Mitte bei (cx, cy)
+void drawWeatherIcon(int cx, int cy, weather::Icon ic, bool day) {
+  const uint16_t SUN = TFT_YELLOW, CLOUD = 0xC618, DARK = 0x8410, RAIN = 0x5D9F, MOON = 0xFFF4;
+  auto cloud = [&](int x, int y, uint16_t c) {
+    lcd.fillCircle(x - 3, y + 1, 4, c);
+    lcd.fillCircle(x + 2, y - 1, 5, c);
+    lcd.fillRoundRect(x - 7, y + 1, 15, 5, 2, c);
+  };
+  switch (ic) {
+    case weather::Icon::Sun:
+      if (day) {
+        lcd.fillCircle(cx, cy, 4, SUN);
+        for (int a = 0; a < 8; a++) {
+          float r = a * (float)M_PI / 4;
+          lcd.drawLine(cx + cosf(r) * 6, cy + sinf(r) * 6, cx + cosf(r) * 8, cy + sinf(r) * 8, SUN);
+        }
+      } else {
+        lcd.fillCircle(cx, cy, 6, MOON);
+        lcd.fillCircle(cx + 3, cy - 2, 5, 0x18E3);
+      }
+      break;
+    case weather::Icon::PartCloud:
+      if (day) lcd.fillCircle(cx - 3, cy - 3, 4, SUN);
+      else lcd.fillCircle(cx - 3, cy - 3, 4, MOON);
+      cloud(cx + 1, cy + 1, CLOUD);
+      break;
+    case weather::Icon::Cloud: cloud(cx, cy, CLOUD); break;
+    case weather::Icon::Fog:
+      for (int i = -1; i <= 1; i++) lcd.drawFastHLine(cx - 7, cy + i * 4, 14, CLOUD);
+      break;
+    case weather::Icon::Rain:
+      cloud(cx, cy - 3, DARK);
+      for (int i = -1; i <= 1; i++) lcd.drawLine(cx + i * 4, cy + 4, cx + i * 4 - 2, cy + 8, RAIN);
+      break;
+    case weather::Icon::Snow:
+      cloud(cx, cy - 3, CLOUD);
+      for (int i = -1; i <= 1; i++) lcd.fillCircle(cx + i * 4, cy + 6, 1, TFT_WHITE);
+      break;
+    case weather::Icon::Thunder:
+      cloud(cx, cy - 3, DARK);
+      lcd.drawLine(cx, cy + 2, cx - 2, cy + 6, SUN);
+      lcd.drawLine(cx - 2, cy + 6, cx + 1, cy + 6, SUN);
+      lcd.drawLine(cx + 1, cy + 6, cx - 1, cy + 9, SUN);
+      break;
+    default: break;
+  }
+}
+
 void drawStatusBar(bool force) {
-  xSemaphoreTake(msgMtx, portMAX_DELAY);
-  String weather = weatherText;
-  xSemaphoreGive(msgMtx);
+  weather::Data wd = weather::get();
+  String weather = wd.valid ? String((int)lroundf(wd.temp)) : String("--");
   bool online = net::mode() == net::Mode::Online;
   int r = net::rssi();
   bool toast = millis() < toastUntil;
-  String key = timeText() + weather + (online ? "1" : "0") + String(r / 10) + (toast ? "T" : "") +
+  String key = timeText() + weather + String(wd.code) + (wd.isDay ? "d" : "n") + (online ? "1" : "0") + String(r / 10) + (toast ? "T" : "") +
                (radar::alive() ? "R" : "");
   if (!force && key == lastStatusKey) return;
   lastStatusKey = key;
@@ -223,7 +270,16 @@ void drawStatusBar(bool force) {
     lcd.setTextColor(TFT_RED);
     lcd.drawString("Falsche PIN", W / 2, STATUS_H / 2);
   } else {
-    lcd.drawString(weather, W / 2, STATUS_H / 2);
+    // Symbol + Temperatur, Gradzeichen gezeichnet (Schrift ohne Sonderzeichen)
+    int tw = lcd.textWidth(weather) + 12;
+    int x0 = W / 2 - (18 + tw) / 2;
+    if (wd.valid) drawWeatherIcon(x0 + 8, STATUS_H / 2, weather::iconFor(wd.code), wd.isDay);
+    lcd.setTextDatum(textdatum_t::middle_left);
+    lcd.drawString(weather, x0 + 20, STATUS_H / 2);
+    if (wd.valid) {
+      int dx = x0 + 20 + lcd.textWidth(weather) + 3;
+      lcd.drawCircle(dx, STATUS_H / 2 - 5, 2, TFT_WHITE);
+    }
   }
   if (radar::alive()) lcd.fillCircle(W - 32, STATUS_H / 2, 3, TFT_GREEN);
   drawWifiIcon(W - 24, 4, r, online);
@@ -585,19 +641,14 @@ void task(void*) {
 
 namespace ui {
 
-void begin() {
+void initDisplay() {
   msgMtx = xSemaphoreCreateMutex();
   lcd.init();
   lcd.setBrightness(0);
   lcd.fillScreen(TFT_BLACK);
-  xTaskCreatePinnedToCore(task, "ui", 8192, nullptr, 2, nullptr, 1);
 }
 
-void setWeather(const String& text) {
-  xSemaphoreTake(msgMtx, portMAX_DELAY);
-  weatherText = text;
-  xSemaphoreGive(msgMtx);
-}
+void start() { xTaskCreatePinnedToCore(task, "ui", 8192, nullptr, 2, nullptr, 1); }
 
 void requestFactoryResetConfirm() { resetConfirmRequested = true; }
 

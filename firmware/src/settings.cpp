@@ -36,6 +36,30 @@ void save(const Settings& s) {
   prefs.putBool("radar_spg", s.spiegeln);
   prefs.putUInt("aug_farbe", s.farbe);
   prefs.putUChar("ansicht", (uint8_t)s.ansicht);
+  prefs.putString("wet_ort", s.wetterOrt);
+  prefs.putFloat("wet_lat", s.wetterLat);
+  prefs.putFloat("wet_lon", s.wetterLon);
+  prefs.putString("lam_adr", s.lampeAdresse);
+  prefs.putUInt("lam_farbe", s.lampeFarbe);
+  prefs.putString("lam_ziel", s.lampeZiel);
+  prefs.putUChar("mus_vol", s.lautstaerke);
+}
+
+bool validMac(const String& m) {
+  if (m == "all") return true;
+  if (m.length() != 17) return false;
+  for (int i = 0; i < 17; i++) {
+    if (i % 3 == 2) { if (m[i] != ':') return false; }
+    else if (!isxdigit((unsigned char)m[i])) return false;
+  }
+  return true;
+}
+
+bool validHostPort(const String& a) {
+  if (a.isEmpty()) return true;   // leer = Lampe nicht eingerichtet
+  if (a.length() > 64) return false;
+  for (char c : a) if (!(isalnum((unsigned char)c) || c == '.' || c == '-' || c == ':')) return false;
+  return true;
 }
 
 String colorToHex(uint32_t c) {
@@ -71,6 +95,13 @@ void begin() {
   cur.spiegeln    = prefs.getBool("radar_spg", d.spiegeln);
   cur.farbe       = prefs.getUInt("aug_farbe", d.farbe) & 0xFFFFFF;
   cur.ansicht     = (ViewMode)min<uint8_t>(prefs.getUChar("ansicht", (uint8_t)d.ansicht), 1);
+  cur.wetterOrt   = prefs.getString("wet_ort", d.wetterOrt);
+  cur.wetterLat   = prefs.getFloat("wet_lat", d.wetterLat);
+  cur.wetterLon   = prefs.getFloat("wet_lon", d.wetterLon);
+  cur.lampeAdresse= prefs.getString("lam_adr", d.lampeAdresse);
+  cur.lampeFarbe  = prefs.getUInt("lam_farbe", d.lampeFarbe) & 0xFFFFFF;
+  cur.lampeZiel   = prefs.getString("lam_ziel", d.lampeZiel);
+  cur.lautstaerke = min<uint8_t>(prefs.getUChar("mus_vol", d.lautstaerke), 21);
 }
 
 Settings get() {
@@ -100,6 +131,15 @@ void toJson(const Settings& s, JsonObject out) {
   a["spiegeln"] = s.spiegeln;
   a["farbe"] = colorToHex(s.farbe);
   out["ansicht"] = VIEW_NAMES[(int)s.ansicht];
+  JsonObject w = out["wetter"].to<JsonObject>();
+  w["ort"] = s.wetterOrt;
+  w["lat"] = serialized(String(s.wetterLat, 4));
+  w["lon"] = serialized(String(s.wetterLon, 4));
+  JsonObject l = out["lampe"].to<JsonObject>();
+  l["adresse"] = s.lampeAdresse;
+  l["farbe"] = colorToHex(s.lampeFarbe);
+  l["ziel"] = s.lampeZiel;
+  out["musik"]["lautstaerke"] = s.lautstaerke;
 }
 
 bool applyJson(JsonObjectConst in, JsonObject errors) {
@@ -152,6 +192,46 @@ bool applyJson(JsonObjectConst in, JsonObject errors) {
     if (!a["spiegeln"].isNull()) s.spiegeln = a["spiegeln"].as<bool>();
     if (!a["farbe"].isNull() && !parseColor(a["farbe"], s.farbe)) fail("augen.farbe", "Farbe #RRGGBB");
   }
+  if (JsonObjectConst w = in["wetter"]) {
+    if (!w["ort"].isNull()) {
+      String o = w["ort"] | "";
+      if (o.isEmpty() || o.length() > 40) fail("wetter.ort", "1 bis 40 Zeichen");
+      else s.wetterOrt = o;
+    }
+    if (!w["lat"].isNull()) {
+      float v = w["lat"] | 999.0f;
+      if (v < -90 || v > 90) fail("wetter.lat", "-90 bis 90");
+      else s.wetterLat = v;
+    }
+    if (!w["lon"].isNull()) {
+      float v = w["lon"] | 999.0f;
+      if (v < -180 || v > 180) fail("wetter.lon", "-180 bis 180");
+      else s.wetterLon = v;
+    }
+  }
+  if (JsonObjectConst l = in["lampe"]) {
+    if (!l["adresse"].isNull()) {
+      String a = l["adresse"] | "";
+      a.trim();
+      if (!validHostPort(a)) fail("lampe.adresse", "Adresse wie 192.168.178.20:8088");
+      else s.lampeAdresse = a;
+    }
+    if (!l["farbe"].isNull() && !parseColor(l["farbe"], s.lampeFarbe)) fail("lampe.farbe", "Farbe #RRGGBB");
+    if (!l["ziel"].isNull()) {
+      String z = l["ziel"] | "";
+      z.toUpperCase();
+      if (z == "ALL") z = "all";
+      if (!validMac(z)) fail("lampe.ziel", "all oder MAC wie AA:BB:CC:DD:EE:FF");
+      else s.lampeZiel = z;
+    }
+  }
+  if (JsonObjectConst m = in["musik"]) {
+    if (!m["lautstaerke"].isNull()) {
+      int v = m["lautstaerke"] | -1;
+      if (v < 0 || v > 21) fail("musik.lautstaerke", "0 bis 21");
+      else s.lautstaerke = v;
+    }
+  }
   if (in["ansicht"].is<const char*>()) {
     int i = indexOf(VIEW_NAMES, 2, in["ansicht"]);
     if (i < 0) fail("ansicht", "augen oder bilderrahmen");
@@ -172,6 +252,17 @@ void setView(ViewMode v) {
   if (cur.ansicht != v) {
     cur.ansicht = v;
     prefs.putUChar("ansicht", (uint8_t)v);
+    rev++;
+  }
+  xSemaphoreGive(mtx);
+}
+
+void setVolume(uint8_t v) {
+  v = min<uint8_t>(v, 21);
+  xSemaphoreTake(mtx, portMAX_DELAY);
+  if (cur.lautstaerke != v) {
+    cur.lautstaerke = v;
+    prefs.putUChar("mus_vol", v);
     rev++;
   }
   xSemaphoreGive(mtx);

@@ -113,6 +113,28 @@ progress { width: 100%; accent-color: var(--accent); }
 .tile .del { margin: 0 8px 8px; padding: 4px; font-size: 12px; }
 .empty { color: var(--muted); padding: 40px; text-align: center; }
 
+/* Wetter */
+.wx-ico { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; font-size: 30px; }
+.wx-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; font-size: 12px; text-align: center; }
+.wx-days div { background: var(--panel2); border-radius: 6px; padding: 4px; white-space: nowrap; }
+.wx-days b { font-weight: 600; }
+.btn.small { padding: 4px 10px; font-size: 12px; }
+.dlg { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; width: 420px; padding: 20px; }
+.dlg::backdrop { background: rgba(0, 0, 0, .6); }
+
+/* Musik */
+.music-top { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+.now .title { font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.list { width: 100%; border-collapse: collapse; }
+table.list td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+table.list tr.on td { color: var(--accent); font-weight: 600; }
+table.list td.act { text-align: right; white-space: nowrap; width: 1%; }
+table.list tr:hover td { background: var(--panel2); }
+
+/* Lampe */
+.scene-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.scene-list .btn.on { border-color: var(--accent); color: var(--accent); }
+
 /* Anmeldung */
 .login-wrap { height: 100vh; display: flex; align-items: center; justify-content: center; }
 .login { width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 26px; text-align: center; }
@@ -141,6 +163,6 @@ progress { width: 100%; accent-color: var(--accent); }
   nav a { white-space: nowrap; padding: 8px 12px; }
   nav .version { display: none; }
   main { overflow: visible; padding: 14px; }
-  .cards, .cols, .form-grid, .photos-top { grid-template-columns: 1fr; }
+  .cards, .cols, .form-grid, .photos-top, .music-top { grid-template-columns: 1fr; }
   .grid-wrap { max-height: none; }
 }

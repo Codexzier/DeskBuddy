@@ -2,7 +2,7 @@
 """Test-Server für die DeskBuddy-Weboberfläche ohne Hardware.
 
 Liefert die Dateien aus data/www und ahmt die REST-Schnittstelle der Firmware nach
-(Anmeldung mit PIN, Einstellungen, Bilder-Upload, Einrichtung).
+(Anmeldung mit PIN, Einstellungen, Bilder-Upload, Einrichtung, Wetter, Musik, Lampe).
 
   python3 tools/mock_server.py              # normaler Betrieb, PIN 2468
   python3 tools/mock_server.py --setup      # Ersteinrichtung (WLAN + PIN)
@@ -36,8 +36,14 @@ STATE = {
         "bildschirm": {"aus_aktiv": False, "aus_von": "22:00", "aus_bis": "07:00", "wach_s": 180},
         "bilderrahmen": {"intervall_s": 30, "reihenfolge": "datum_auf", "darstellung": "fuellen"},
         "augen": {"radar": True, "spiegeln": False, "farbe": "#00E5FF"},
+        "wetter": {"ort": "Flensburg", "lat": 54.7833, "lon": 9.4333},
+        "lampe": {"adresse": "", "farbe": "#FF9329", "ziel": "all"},
+        "musik": {"lautstaerke": 10},
         "ansicht": "augen",
     },
+    "music": {"titel": [{"name": "Beispiel - Morgenlied.mp3", "kb": 4210}, {"name": "Beispiel - Regen.mp3", "kb": 6120}],
+              "index": -1, "spielt": False, "pausiert": False, "start": 0.0, "pos": 0},
+    "lamp": {"an": False, "szene": None},
     "photos": [],
     "next_id": 1,
     "files": {},
@@ -121,7 +127,103 @@ def validate_settings(body):
             s["augen"]["farbe"] = a["farbe"].upper()
         else:
             err["augen.farbe"] = "Farbe #RRGGBB"
+    w = body.get("wetter", {})
+    if "ort" in w:
+        if isinstance(w["ort"], str) and 1 <= len(w["ort"]) <= 40:
+            s["wetter"]["ort"] = w["ort"]
+        else:
+            err["wetter.ort"] = "1 bis 40 Zeichen"
+    for k, lim in (("lat", 90), ("lon", 180)):
+        if k in w:
+            if isinstance(w[k], (int, float)) and -lim <= w[k] <= lim:
+                s["wetter"][k] = round(float(w[k]), 4)
+            else:
+                err["wetter." + k] = "-%d bis %d" % (lim, lim)
+    la = body.get("lampe", {})
+    if "adresse" in la:
+        a = str(la["adresse"]).strip()
+        if a == "" or re.fullmatch(r"[A-Za-z0-9.-]{1,63}(:\d{1,5})?", a):
+            s["lampe"]["adresse"] = a
+        else:
+            err["lampe.adresse"] = "Adresse wie 192.168.178.20:8088"
+    if "farbe" in la:
+        if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(la["farbe"])):
+            s["lampe"]["farbe"] = la["farbe"].upper()
+        else:
+            err["lampe.farbe"] = "Farbe #RRGGBB"
+    if "ziel" in la:
+        z = str(la["ziel"])
+        if z == "all" or re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", z):
+            s["lampe"]["ziel"] = z.upper() if z != "all" else z
+        else:
+            err["lampe.ziel"] = "all oder MAC wie AA:BB:CC:DD:EE:FF"
+    mu = body.get("musik", {})
+    if "lautstaerke" in mu:
+        if isinstance(mu["lautstaerke"], int) and 0 <= mu["lautstaerke"] <= 21:
+            s["musik"]["lautstaerke"] = mu["lautstaerke"]
+        else:
+            err["musik.lautstaerke"] = "0 bis 21"
     return s, err
+
+
+SCENES = [{"id": "s1", "name": "Gemütlich"}, {"id": "s2", "name": "Lesen"}, {"id": "s3", "name": "Regenbogen"}]
+
+
+def music_json():
+    m = STATE["music"]
+    pos = m["pos"]
+    if m["spielt"]:
+        pos += int(time.time() - m["start"])
+    dauer = 0
+    if m["index"] >= 0:
+        dauer = m["titel"][m["index"]]["kb"] // 16  # ~128 kbit/s
+        if pos >= dauer:
+            pos = dauer
+    return {"codec": True, "spielt": m["spielt"], "pausiert": m["pausiert"], "index": m["index"],
+            "titel": m["titel"][m["index"]]["name"] if m["index"] >= 0 else "", "position_s": pos, "dauer_s": dauer,
+            "lautstaerke": STATE["settings"]["musik"]["lautstaerke"], "ordner": "/musik",
+            "titelliste": m["titel"], "speicher_ort": "microSD",
+            "speicher_frei": 8 * 1024 ** 3 - 120 * 1024 ** 2 - sum(t["kb"] for t in m["titel"]) * 1024}
+
+
+def music_play(i):
+    m = STATE["music"]
+    if not m["titel"]:
+        return
+    m["index"] = i % len(m["titel"])
+    m.update(spielt=True, pausiert=False, start=time.time(), pos=0)
+
+
+def weather_json():
+    w = STATE["settings"]["wetter"]
+    return {"ort": w["ort"], "gueltig": True, "fehler": "", "temperatur": 4.3, "code": 3, "text": "Bewölkt", "tag": True,
+            "feuchte": 87, "wind": 18.4, "alter_s": 120,
+            "tage": [{"max": 6, "min": 1, "code": 3, "text": "Bewölkt"},
+                     {"max": 5, "min": 0, "code": 61, "text": "Leichter Regen"},
+                     {"max": 3, "min": -2, "code": 71, "text": "Leichter Schneefall"}]}
+
+
+def lamp_json():
+    adr = STATE["settings"]["lampe"]["adresse"]
+    l = STATE["lamp"]
+    return {"eingerichtet": bool(adr), "erreichbar": bool(adr), "an": l["an"], "szene": l["szene"], "fehler": "",
+            "szenen": SCENES if adr else []}
+
+
+def parse_multipart(handler):
+    raw = handler.body()
+    msg = email.message_from_bytes(b"Content-Type: " + handler.headers["Content-Type"].encode() + b"\r\n\r\n" + raw,
+                                   policy=email.policy.HTTP)
+    fields, files = {}, {}
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        fn = part.get_filename()
+        payload = part.get_payload(decode=True)
+        if fn:
+            files[fn] = payload
+        else:
+            fields[name] = payload.decode("utf-8")
+    return fields, files
 
 
 def sorted_photos():
@@ -204,6 +306,11 @@ class Handler(SimpleHTTPRequestHandler):
             if self.authed():
                 self.send_json(200, STATE["settings"])
             return
+        if path in ("/api/wetter", "/api/musik", "/api/lampe"):
+            if not self.authed():
+                return
+            fn = {"/api/wetter": weather_json, "/api/musik": music_json, "/api/lampe": lamp_json}[path]
+            return self.send_json(200, fn())
         if path == "/api/bilder":
             if not self.authed():
                 return
@@ -292,18 +399,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/bilder":
             if not self.authed():
                 return
-            raw = self.body()
-            msg = email.message_from_bytes(b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + raw,
-                                           policy=email.policy.HTTP)
-            fields, files = {}, {}
-            for part in msg.iter_parts():
-                name = part.get_param("name", header="content-disposition")
-                fn = part.get_filename()
-                payload = part.get_payload(decode=True)
-                if fn:
-                    files[fn] = payload
-                else:
-                    fields[name] = payload.decode("utf-8")
+            fields, files = parse_multipart(self)
             for key, (w, h) in (("hoch.jpg", (240, 320)), ("quer.jpg", (320, 240))):
                 data = files.get(key)
                 if not data:
@@ -325,6 +421,74 @@ class Handler(SimpleHTTPRequestHandler):
             STATE["photos"].append({"id": pid, "name": fields.get("name", ""), "aufgenommen": fields.get("aufgenommen") or now,
                                     "hochgeladen": now, "kb": (len(files["hoch.jpg"]) + len(files["quer.jpg"]) + 1023) // 1024})
             return self.send_json(200, {"ok": True, "id": pid})
+        if path == "/api/musik/steuerung":
+            if not self.authed():
+                return
+            b = self.jbody()
+            m = STATE["music"]
+            a = b.get("aktion")
+            n = len(m["titel"])
+            if a == "play":
+                music_play(int(b.get("index", 0)))
+            elif a == "umschalten":
+                if m["spielt"]:
+                    m["pos"] = music_json()["position_s"]
+                    m.update(spielt=False, pausiert=True)
+                elif m["pausiert"]:
+                    m.update(spielt=True, pausiert=False, start=time.time())
+                else:
+                    music_play(max(m["index"], 0))
+            elif a in ("vor", "zurueck") and n:
+                music_play(m["index"] + (1 if a == "vor" else -1))
+            elif a == "stopp":
+                m.update(spielt=False, pausiert=False, pos=0)
+            elif a == "lautstaerke":
+                v = b.get("wert")
+                if not isinstance(v, int) or not 0 <= v <= 21:
+                    return self.send_json(400, {"fehler": "Lautstärke 0 bis 21"})
+                STATE["settings"]["musik"]["lautstaerke"] = v
+            else:
+                return self.send_json(400, {"fehler": "Unbekannte Aktion"})
+            return self.send_json(200, {"ok": True})
+        if path == "/api/musik":
+            if not self.authed():
+                return
+            _, files = parse_multipart(self)
+            if not files:
+                return self.send_json(400, {"fehler": "Keine Datei"})
+            for fn, data in files.items():
+                if not fn.lower().endswith(".mp3"):
+                    return self.send_json(400, {"fehler": "Nur MP3-Dateien"})
+                if len(data) > 40 * 1024 * 1024:
+                    return self.send_json(400, {"fehler": "Datei größer als 40 MB"})
+                tl = [t for t in STATE["music"]["titel"] if t["name"] != fn]
+                tl.append({"name": fn, "kb": (len(data) + 1023) // 1024})
+                tl.sort(key=lambda t: t["name"].lower())
+                STATE["music"]["titel"] = tl
+            return self.send_json(200, {"ok": True})
+        if path == "/api/lampe":
+            if not self.authed():
+                return
+            if not STATE["settings"]["lampe"]["adresse"]:
+                return self.send_json(409, {"fehler": "Lampe nicht eingerichtet"})
+            b = self.jbody()
+            l = STATE["lamp"]
+            a = b.get("aktion")
+            if a in ("an", "farbe"):
+                if a == "farbe" and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(b.get("farbe"))):
+                    return self.send_json(400, {"fehler": "Farbe #RRGGBB"})
+                l.update(an=True, szene=None)
+            elif a == "aus":
+                l.update(an=False, szene=None)
+            elif a == "umschalten":
+                l.update(an=not l["an"], szene=None)
+            elif a == "szene":
+                if not any(x["id"] == b.get("id") for x in SCENES):
+                    return self.send_json(400, {"fehler": "Szene fehlt"})
+                l.update(an=True, szene=b["id"])
+            elif a != "aktualisieren":
+                return self.send_json(400, {"fehler": "Unbekannte Aktion"})
+            return self.send_json(200, {"ok": True})
         self.send_json(404, {"fehler": "Unbekannt"})
 
     def do_PUT(self):
@@ -352,6 +516,15 @@ class Handler(SimpleHTTPRequestHandler):
         m = re.fullmatch(r"/api/bilder/(\d+)", self.path)
         if not self.authed():
             return
+        if self.path.startswith("/api/musik?"):
+            from urllib.parse import parse_qs, urlsplit
+            name = parse_qs(urlsplit(self.path).query).get("datei", [""])[0]
+            tl = STATE["music"]["titel"]
+            if not any(t["name"] == name for t in tl):
+                return self.send_json(404, {"fehler": "Titel nicht gefunden"})
+            STATE["music"]["titel"] = [t for t in tl if t["name"] != name]
+            STATE["music"].update(index=-1, spielt=False, pausiert=False, pos=0)
+            return self.send_json(200, {"ok": True})
         if not m:
             return self.send_json(404, {"fehler": "Unbekannt"})
         pid = int(m.group(1))

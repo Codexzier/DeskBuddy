@@ -10,8 +10,12 @@
 #include "radar.h"
 #include "ui.h"
 #include "web.h"
+#include "music.h"
+#include "weather.h"
+#include "lamp.h"
 
 static uint32_t bootPressedSince = 0;
+static uint32_t lastBootRelease = 0;
 static bool resetAsked = false;
 
 void setup() {
@@ -27,7 +31,11 @@ void setup() {
   auth::begin();
   photos::begin();
   radar::begin();
-  ui::begin();   // erst nach den Modulen, deren Daten die Display-Task liest
+  ui::initDisplay();
+  music::begin();     // Codec über den I2C-Bus des Touch, deshalb nach initDisplay() und vor ui::start()
+  weather::begin();
+  lamp::begin();
+  ui::start();        // erst nach den Modulen, deren Daten die Display-Task liest
 
   // Ohne PIN gilt die Einrichtung als nicht abgeschlossen
   bool forceSetup = settings::forceSetup() || !auth::hasPin();
@@ -39,7 +47,7 @@ void loop() {
   net::loop();
   web::loop();
 
-  // BOOT-Taste im laufenden Betrieb 10 s halten = Werkszustand (mit Bestätigung am Display)
+  // BOOT-Taste: kurz = Lampe umschalten, 10 s halten = Werkszustand (mit Bestätigung am Display)
   if (digitalRead(PIN_BOOT_BTN) == LOW) {
     if (!bootPressedSince) bootPressedSince = millis();
     if (!resetAsked && millis() - bootPressedSince > FACTORY_RESET_HOLD_MS) {
@@ -47,6 +55,12 @@ void loop() {
       ui::requestFactoryResetConfirm();
     }
   } else {
+    // kurzer Druck = Lampe umschalten
+    if (bootPressedSince && !resetAsked) {
+      uint32_t held = millis() - bootPressedSince;
+      if (held > 40 && held < 1000 && millis() - lastBootRelease > 300) lamp::toggle();
+      lastBootRelease = millis();
+    }
     bootPressedSince = 0;
     resetAsked = false;
   }

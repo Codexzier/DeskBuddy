@@ -92,10 +92,10 @@ scrollen innerhalb ihres Bereichs. Auf dem Smartphone rutscht das Menü nach obe
 
 | Menüpunkt | Inhalt |
 |---|---|
-| Übersicht | aktuelle Ansicht (Augen / Bilderrahmen) mit Umschalter, Uhrzeit, WLAN-Signal, Speicher, Radar-Status, Firmware-Version |
+| Übersicht | aktuelle Ansicht (Augen / Bilderrahmen) mit Umschalter, Wetter mit Ortssuche, WLAN-Signal, Speicher, Radar-Status, Firmware-Version |
 | Bilder | Upload (Knopf + Drag & Drop), Bilderliste als Raster mit Miniaturen, Reihenfolge, Darstellung (wie in [KONZEPT.md](KONZEPT.md#anwendung-digitaler-bilderrahmen)) |
-| Musik | Platzhalter, folgt mit dem MP3-Player |
-| Lampe | Platzhalter, folgt mit der Lampensteuerung |
+| Musik | Wiedergabe (zurück, Play/Pause, vor, Stopp, Lautstärke), MP3-Upload (Knopf + Drag & Drop, bis 40 MB je Datei), Titelliste mit Abspielen und Löschen |
+| Lampe | An/Aus, Farbe, Szenen des Lightcontrollers; Adresse des Lightcontrollers (`IP:8088`) und Empfänger (`all` oder MAC) |
 | Anzeige & Zeiten | Ausrichtung, Helligkeit, Bildschirm-Aus-Zeiten, Wachzeit nach Touch, Bildwechsel-Intervall, Augen/Radar (Abschnitt 5) |
 | WLAN & PIN | PIN ändern, alle Geräte abmelden, WLAN neu einrichten, Neustart, Werkszustand |
 
@@ -211,6 +211,13 @@ Details zur Augen-Animation: [KONZEPT.md](KONZEPT.md#ruheansicht-augen-folgen-de
 | GET / POST | `/api/bilder` | Liste / Upload (multipart: `name`, `aufgenommen`, Dateien `hoch.jpg`, `quer.jpg`) | ja |
 | DELETE | `/api/bilder/{id}` | Bild löschen | ja |
 | GET | `/bilder/{datei}` | Bild, z. B. `0012_h.jpg` | ja |
+| GET | `/api/wetter` | aktuelles Wetter und 3 Tage (Open-Meteo, alle 15 min) | ja |
+| GET | `/api/musik` | Wiedergabestand, Lautstärke, Titelliste, freier Speicher | ja |
+| POST | `/api/musik` | MP3 hochladen (multipart, Feld `datei`) | ja |
+| DELETE | `/api/musik?datei=` | Titel löschen | ja |
+| POST | `/api/musik/steuerung` | `aktion`: `play` (`index`), `umschalten`, `vor`, `zurueck`, `stopp`, `lautstaerke` (`wert` 0–21) | ja |
+| GET | `/api/lampe` | eingerichtet, erreichbar, an, aktive Szene, Szenenliste | ja |
+| POST | `/api/lampe` | `aktion`: `an`, `aus`, `umschalten`, `farbe` (`farbe`), `szene` (`id`), `aktualisieren` | ja |
 
 Umsetzung: [firmware/](../firmware/README.md).
 
@@ -219,7 +226,10 @@ Umsetzung: [firmware/](../firmware/README.md).
   "display":       { "ausrichtung": "hochkant", "helligkeit": 80 },
   "bildschirm":    { "aus_aktiv": false, "aus_von": "22:00", "aus_bis": "07:00", "wach_s": 180 },
   "bilderrahmen":  { "intervall_s": 30, "reihenfolge": "datum_auf", "darstellung": "fuellen" },
-  "augen":         { "radar": true, "spiegeln": false, "farbe": "#00E5FF" }
+  "augen":         { "radar": true, "spiegeln": false, "farbe": "#00E5FF" },
+  "wetter":        { "ort": "Flensburg", "lat": 54.7833, "lon": 9.4333 },
+  "lampe":         { "adresse": "192.168.178.20:8088", "farbe": "#FF9329", "ziel": "all" },
+  "musik":         { "lautstaerke": 10 }
 }
 ```
 

@@ -6,6 +6,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 let settings = null;
 let statusTimer = null;
 let clockBase = null; // { device: Date, local: ms }
+let currentPage = '';
 
 // ------------------------------------------------------------------ API
 
@@ -97,7 +98,11 @@ async function startApp() {
   route();
   refreshStatus();
   clearInterval(statusTimer);
-  statusTimer = setInterval(refreshStatus, 5000);
+  statusTimer = setInterval(() => {
+    refreshStatus();
+    if (currentPage === 'musik') loadMusic(false);
+    if (currentPage === 'lampe') loadLamp();
+  }, 5000);
 }
 
 function route() {
@@ -106,6 +111,10 @@ function route() {
   $$('main .page').forEach((p) => p.classList.toggle('hidden', p.dataset.page !== page));
   if (page === 'bilder') loadPhotos();
   if (page === 'anzeige') fillSettings();
+  if (page === 'uebersicht') loadWeather();
+  if (page === 'musik') loadMusic(true);
+  if (page === 'lampe') { fillLampForm(); loadLamp(); }
+  currentPage = page;
 }
 window.addEventListener('hashchange', route);
 
@@ -130,17 +139,16 @@ async function refreshStatus() {
   $('#ovRadar').textContent = s.radar ? 'verbunden' : 'keine Daten';
   $('#ovVersion').textContent = s.version;
   $('#ovHeap').textContent = 'freier Speicher ' + fmtBytes(s.frei_heap);
-  $('#ovTimeInfo').textContent = s.zeit_gueltig ? 'per NTP, Europe/Berlin' : 'noch keine Uhrzeit (NTP) – Bildschirm-Aus-Zeiten ruhen';
+  $('#hdrTime').title = s.zeit_gueltig ? 'Uhrzeit per NTP, Europe/Berlin' : 'noch keine Uhrzeit (NTP) – Bildschirm-Aus-Zeiten ruhen';
   $('#wifiInfo').textContent = online ? 'Verbunden mit ' + s.wlan.ssid + ' (' + s.wlan.ip + ')' : 'Nicht verbunden';
 }
 
 function tickClock() {
-  if (!clockBase) { $('#hdrTime').textContent = '--'; $('#ovTime').textContent = '--'; return; }
+  if (!clockBase) { $('#hdrTime').textContent = '--'; return; }
   const d = new Date(clockBase.device.getTime() + (Date.now() - clockBase.local));
   const day = d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
   const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   $('#hdrTime').textContent = day + ' ' + time;
-  $('#ovTime').textContent = time;
 }
 setInterval(tickClock, 10000);
 
@@ -313,10 +321,12 @@ async function renderJpeg(bmp, w, h, fit) {
   throw new Error('Bild zu groß');
 }
 
-function uploadForm(fd, onProgress) {
+function uploadForm(fd, onProgress) { return uploadTo('/api/bilder', fd, onProgress); }
+
+function uploadTo(url, fd, onProgress) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open('POST', '/api/bilder');
+    x.open('POST', url);
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     x.onload = () => {
       let d = {};
@@ -384,6 +394,244 @@ function bindPhotos() {
   window.addEventListener('drop', (e) => e.preventDefault());
 }
 
+// ------------------------------------------------------------------ Wetter
+
+const WX_ICONS = [[[0, 1], '☀️', '🌙'], [[2], '⛅', '☁️'], [[3], '☁️', '☁️'], [[45, 48], '🌫️', '🌫️'],
+  [[71, 73, 75, 77, 85, 86], '❄️', '❄️'], [[95, 96, 99], '⛈️', '⛈️']];
+function wxIcon(code, day = true) {
+  if (code == null || code < 0) return '';
+  for (const [codes, d, n] of WX_ICONS) if (codes.includes(code)) return day ? d : n;
+  return '🌧️';
+}
+
+async function loadWeather() {
+  let w;
+  try { w = await api('GET', '/api/wetter'); } catch (e) { return; }
+  $('#wxPlace').textContent = '· ' + w.ort;
+  if (!w.gueltig) {
+    $('#wxTemp').textContent = '--';
+    $('#wxText').textContent = w.fehler ? 'noch keine Daten (' + w.fehler + ')' : 'noch keine Daten';
+    $('#wxIcon').textContent = '';
+    $('#wxDays').innerHTML = '';
+    return;
+  }
+  $('#wxIcon').textContent = wxIcon(w.code, w.tag);
+  $('#wxTemp').textContent = Math.round(w.temperatur) + ' °C';
+  $('#wxText').innerHTML = '';
+  $('#wxText').append(w.text, document.createElement('br'), 'Luftfeuchte ' + w.feuchte + ' % · Wind ' + w.wind + ' km/h');
+  const names = ['Heute', 'Morgen', 'Übermorgen'];
+  $('#wxDays').innerHTML = '';
+  (w.tage || []).forEach((t, i) => {
+    const d = document.createElement('div');
+    d.title = t.text;
+    const n = document.createElement('b');
+    n.textContent = names[i];
+    d.append(n, document.createElement('br'), wxIcon(t.code) + ' ' + t.max + '° / ' + t.min + '°');
+    $('#wxDays').appendChild(d);
+  });
+}
+
+async function searchPlace() {
+  const q = $('#wxSearch').value.trim();
+  const box = $('#wxResults');
+  if (q.length < 2) return;
+  box.innerHTML = '<div class="muted small">Suche …</div>';
+  try {
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=de&name=' + encodeURIComponent(q));
+    const d = await r.json();
+    box.innerHTML = '';
+    (d.results || []).forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const n = document.createElement('span');
+      n.textContent = p.name;
+      const info = document.createElement('span');
+      info.className = 'muted small';
+      info.textContent = [p.admin1, p.country].filter(Boolean).join(', ');
+      b.append(n, info);
+      b.addEventListener('click', async () => {
+        if (await saveSettings({ wetter: { ort: p.name.slice(0, 40), lat: +p.latitude.toFixed(4), lon: +p.longitude.toFixed(4) } })) {
+          $('#wxDialog').close();
+          $('#wxPlace').textContent = '· ' + p.name;
+          $('#wxText').textContent = 'wird geladen …';
+          setTimeout(loadWeather, 4000);
+        }
+      });
+      box.appendChild(b);
+    });
+    if (!box.children.length) box.innerHTML = '<div class="muted small">Kein Ort gefunden.</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="err-text">Ortssuche nicht erreichbar (Internet nötig).</div>';
+  }
+}
+
+function bindWeather() {
+  $('#wxChange').addEventListener('click', () => { $('#wxResults').innerHTML = ''; $('#wxDialog').showModal(); $('#wxSearch').focus(); });
+  $('#wxGo').addEventListener('click', searchPlace);
+  $('#wxSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchPlace(); } });
+}
+
+// ------------------------------------------------------------------ Musik
+
+let musicCount = -1;
+const fmtTime = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+
+async function loadMusic(full) {
+  let m;
+  try { m = await api('GET', '/api/musik'); } catch (e) { return; }
+  $('#muTitle').textContent = m.titel ? m.titel.replace(/\.mp3$/i, '') : '–';
+  $('#muTime').textContent = m.dauer_s ? fmtTime(m.position_s) + ' / ' + fmtTime(m.dauer_s) : (m.pausiert ? 'pausiert' : '');
+  $('#muProg').value = m.dauer_s ? m.position_s / m.dauer_s : 0;
+  $('#muPlay').textContent = m.spielt ? '⏸' : '▶';
+  if (document.activeElement !== $('#muVol')) $('#muVol').value = m.lautstaerke;
+  $('#muVolVal').textContent = $('#muVol').value;
+  $('#muDir').textContent = m.ordner + ' (' + m.speicher_ort + ', ' + fmtBytes(m.speicher_frei) + ' frei)';
+  $('#muErr').textContent = m.codec ? '' : 'Audio-Codec antwortet nicht – Lautsprecher bleibt stumm.';
+  if (!full && m.titelliste.length === musicCount) {
+    $$('#muList tr').forEach((tr, i) => tr.classList.toggle('on', i === m.index));
+    return;
+  }
+  musicCount = m.titelliste.length;
+  const tbl = $('#muList');
+  tbl.innerHTML = '';
+  $('#muEmpty').classList.toggle('hidden', m.titelliste.length > 0);
+  m.titelliste.forEach((t, i) => {
+    const tr = document.createElement('tr');
+    tr.classList.toggle('on', i === m.index);
+    const name = document.createElement('td');
+    name.textContent = t.name.replace(/\.mp3$/i, '');
+    const size = document.createElement('td');
+    size.className = 'muted small act';
+    size.textContent = fmtBytes(t.kb * 1024);
+    const act = document.createElement('td');
+    act.className = 'act';
+    const play = document.createElement('button');
+    play.className = 'btn small';
+    play.textContent = '▶ Abspielen';
+    play.addEventListener('click', () => musicCmd({ aktion: 'play', index: i }));
+    const del = document.createElement('button');
+    del.className = 'btn small danger';
+    del.textContent = 'Löschen';
+    del.style.marginLeft = '6px';
+    del.addEventListener('click', async () => {
+      if (!confirm('„' + t.name + '“ löschen?')) return;
+      try { await api('DELETE', '/api/musik?datei=' + encodeURIComponent(t.name)); setTimeout(() => loadMusic(true), 400); } catch (e) { toast(e.message, true); }
+    });
+    act.append(play, del);
+    tr.append(name, size, act);
+    tbl.appendChild(tr);
+  });
+}
+
+async function musicCmd(body) {
+  try { await api('POST', '/api/musik/steuerung', body); setTimeout(() => loadMusic(false), 400); } catch (e) { toast(e.message, true); }
+}
+
+function uploadMusic(files) {
+  const queue = $('#muQueue');
+  (async () => {
+    for (const f of files) {
+      const row = document.createElement('div');
+      row.className = 'item';
+      const label = document.createElement('div');
+      label.textContent = f.name;
+      const prog = document.createElement('progress');
+      prog.max = 1;
+      prog.value = 0;
+      row.append(label, prog);
+      queue.prepend(row);
+      try {
+        if (!/\.mp3$/i.test(f.name)) throw new Error('nur MP3');
+        if (f.size > 40 * 1024 * 1024) throw new Error('größer als 40 MB');
+        const fd = new FormData();
+        fd.append('datei', f, f.name);
+        await uploadTo('/api/musik', fd, (p) => { prog.value = p; });
+        label.textContent = '✓ ' + f.name;
+        prog.value = 1;
+      } catch (err) {
+        label.textContent = '✗ ' + f.name + ': ' + err.message;
+        label.style.color = 'var(--err)';
+        prog.remove();
+      }
+    }
+    setTimeout(() => loadMusic(true), 500);
+  })();
+}
+
+function bindMusic() {
+  $('#muPrev').addEventListener('click', () => musicCmd({ aktion: 'zurueck' }));
+  $('#muPlay').addEventListener('click', () => musicCmd({ aktion: 'umschalten' }));
+  $('#muNext').addEventListener('click', () => musicCmd({ aktion: 'vor' }));
+  $('#muStop').addEventListener('click', () => musicCmd({ aktion: 'stopp' }));
+  $('#muVol').addEventListener('input', () => { $('#muVolVal').textContent = $('#muVol').value; });
+  $('#muVol').addEventListener('change', () => musicCmd({ aktion: 'lautstaerke', wert: +$('#muVol').value }));
+  $('#muPick').addEventListener('click', () => $('#muFile').click());
+  $('#muFile').addEventListener('change', (e) => { uploadMusic([...e.target.files]); e.target.value = ''; });
+  const drop = $('#muDrop');
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => { const f = [...e.dataTransfer.files]; if (f.length) uploadMusic(f); });
+}
+
+// ------------------------------------------------------------------ Lampe
+
+function fillLampForm() {
+  if (!settings) return;
+  $('#laAddr').value = settings.lampe.adresse;
+  $('#laTarget').value = settings.lampe.ziel;
+  $('#laColor').value = settings.lampe.farbe.toLowerCase();
+}
+
+async function loadLamp() {
+  let l;
+  try { l = await api('GET', '/api/lampe'); } catch (e) { return; }
+  const dot = $('#laDot');
+  if (!l.eingerichtet) {
+    dot.className = 'dot';
+    $('#laState').textContent = 'Noch nicht eingerichtet – rechts die Adresse des Lightcontrollers eintragen.';
+  } else if (!l.erreichbar) {
+    dot.className = 'dot err';
+    $('#laState').textContent = 'Lightcontroller nicht erreichbar';
+  } else {
+    dot.className = 'dot ' + (l.an ? 'ok' : '');
+    const sc = l.szenen.find((s) => s.id === l.szene);
+    $('#laState').textContent = l.an ? (sc ? 'An · Szene „' + sc.name + '“' : 'An') : 'Aus';
+  }
+  $('#laErr').textContent = l.fehler && l.eingerichtet ? l.fehler : '';
+  const box = $('#laScenes');
+  box.innerHTML = '';
+  l.szenen.forEach((s) => {
+    const b = document.createElement('button');
+    b.className = 'btn' + (s.id === l.szene ? ' on' : '');
+    b.textContent = s.name;
+    b.addEventListener('click', () => lampCmd({ aktion: 'szene', id: s.id }));
+    box.appendChild(b);
+  });
+  if (!l.szenen.length) box.innerHTML = '<span class="muted small">keine Szenen</span>';
+}
+
+async function lampCmd(body) {
+  try { await api('POST', '/api/lampe', body); setTimeout(loadLamp, 800); } catch (e) { $('#laErr').textContent = e.message; }
+}
+
+function bindLamp() {
+  $('#laOn').addEventListener('click', () => lampCmd({ aktion: 'an' }));
+  $('#laOff').addEventListener('click', () => lampCmd({ aktion: 'aus' }));
+  $('#laColorBtn').addEventListener('click', async () => {
+    const farbe = $('#laColor').value.toUpperCase();
+    await saveSettings({ lampe: { farbe } });
+    lampCmd({ aktion: 'farbe', farbe });
+  });
+  $('#laForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#laFormErr').textContent = '';
+    const ok = await saveSettings({ lampe: { adresse: $('#laAddr').value.trim(), ziel: $('#laTarget').value.trim() || 'all' } });
+    if (!ok) { $('#laFormErr').textContent = $('#setErr').textContent; return; }
+    fillLampForm();
+    lampCmd({ aktion: 'aktualisieren' });
+  });
+}
+
 // ------------------------------------------------------------------ WLAN & PIN
 
 function bindSystem() {
@@ -422,6 +670,9 @@ function bindSystem() {
 
 buildKeypad();
 bindSettings();
+bindWeather();
+bindMusic();
+bindLamp();
 bindPhotos();
 bindSystem();
 startApp();

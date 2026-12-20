@@ -6,6 +6,9 @@
 #include "photos.h"
 #include "radar.h"
 #include "ui.h"
+#include "weather.h"
+#include "music.h"
+#include "lamp.h"
 #include <ESPAsyncWebServer.h>
 #include <AsyncJson.h>
 #include <ArduinoJson.h>
@@ -397,6 +400,162 @@ void routesPhotos() {
   });
 }
 
+// ----------------------------------------------------------------------------------- Wetter, Musik, Lampe
+
+// Dateiname für FAT: nur ASCII, Umlaute umschreiben, Rest durch _ ersetzen
+String safeMp3Name(const String& in) {
+  String s = in;
+  int slash = max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+  if (slash >= 0) s = s.substring(slash + 1);
+  const char* from[] = {"ä", "ö", "ü", "Ä", "Ö", "Ü", "ß"};
+  const char* to[] = {"ae", "oe", "ue", "Ae", "Oe", "Ue", "ss"};
+  for (int i = 0; i < 7; i++) s.replace(from[i], to[i]);
+  String out;
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    out += (isalnum((unsigned char)c) || strchr(" ._-()", c)) ? c : '_';
+  }
+  out.trim();
+  String low = out;
+  low.toLowerCase();
+  if (!low.endsWith(".mp3") || out.length() < 5 || out.length() > 80 || out[0] == '.') return "";
+  return out;
+}
+
+struct MusicUpload {
+  bool authed;
+  bool failed;
+  char err[48];
+  char name[84];
+};
+
+MusicUpload* musicState(AsyncWebServerRequest* req) {
+  if (!req->_tempObject) {
+    auto* s = (MusicUpload*)calloc(1, sizeof(MusicUpload));
+    s->authed = authed(req);
+    req->_tempObject = s;
+  }
+  return (MusicUpload*)req->_tempObject;
+}
+
+void routesExtras() {
+  server.on("/api/wetter", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!requireAuth(req)) return;
+    AsyncJsonResponse* res = new AsyncJsonResponse();
+    weather::toJson(res->getRoot().to<JsonObject>());
+    res->setLength();
+    req->send(res);
+  });
+
+  server.on("/api/musik", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!requireAuth(req)) return;
+    AsyncJsonResponse* res = new AsyncJsonResponse();
+    JsonObject r = res->getRoot().to<JsonObject>();
+    music::toJson(r);
+    r["speicher_frei"] = photos::totalBytes() - photos::usedBytes();
+    r["speicher_ort"] = photos::onSd() ? "microSD" : "Flash";
+    res->setLength();
+    req->send(res);
+  });
+
+  onJson("/api/musik/steuerung", HTTP_POST, [](AsyncWebServerRequest* req, JsonVariant& json) {
+    if (!requireAuth(req)) return;
+    String a = json["aktion"] | "";
+    if (a == "play") music::play(json["index"] | 0);
+    else if (a == "umschalten") music::togglePlay();
+    else if (a == "vor") music::next();
+    else if (a == "zurueck") music::prev();
+    else if (a == "stopp") music::stop();
+    else if (a == "lautstaerke") {
+      int v = json["wert"] | -1;
+      if (v < 0 || v > 21) return sendError(req, 400, "Lautstärke 0 bis 21");
+      settings::setVolume(v);
+    } else return sendError(req, 400, "Unbekannte Aktion");
+    sendOk(req);
+  });
+
+  server.on(
+      "/api/musik", HTTP_POST,
+      [](AsyncWebServerRequest* req) {
+        MusicUpload* st = musicState(req);
+        if (!st->authed) return sendError(req, 401, "Bitte anmelden");
+        if (st->failed || !st->name[0]) {
+          if (st->name[0]) photos::fs().remove(String(MUSIC_DIR "/") + st->name + ".part");
+          return sendError(req, 400, st->failed ? st->err : "Keine Datei");
+        }
+        String part = String(MUSIC_DIR "/") + st->name + ".part";
+        String dest = String(MUSIC_DIR "/") + st->name;
+        photos::fs().remove(dest);
+        if (!photos::fs().rename(part, dest)) return sendError(req, 500, "Speichern fehlgeschlagen");
+        music::rescan();
+        sendOk(req);
+      },
+      [](AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len, bool final) {
+        MusicUpload* st = musicState(req);
+        if (!st->authed || st->failed) return;
+        auto fail = [&](const char* msg) {
+          st->failed = true;
+          strlcpy(st->err, msg, sizeof st->err);
+          if (req->_tempFile) req->_tempFile.close();
+        };
+        if (index == 0) {
+          String name = safeMp3Name(filename);
+          if (name.isEmpty()) return fail("Nur MP3-Dateien (.mp3)");
+          strlcpy(st->name, name.c_str(), sizeof st->name);
+          uint64_t freeB = photos::totalBytes() - photos::usedBytes();
+          if (req->contentLength() > MUSIC_MAX_BYTES) return fail("Datei größer als 40 MB");
+          if (req->contentLength() + 1024 * 1024 > freeB) return fail("Speicher voll");
+          if (!photos::fs().exists(MUSIC_DIR)) photos::fs().mkdir(MUSIC_DIR);
+          req->_tempFile = photos::fs().open(String(MUSIC_DIR "/") + name + ".part", FILE_WRITE);
+          if (!req->_tempFile) return fail("Datei kann nicht angelegt werden");
+        }
+        if (index + len > MUSIC_MAX_BYTES) return fail("Datei größer als 40 MB");
+        if (len && req->_tempFile && req->_tempFile.write(data, len) != len) return fail("Schreibfehler");
+        if (final && req->_tempFile) req->_tempFile.close();
+      });
+
+  server.on("/api/musik", HTTP_DELETE, [](AsyncWebServerRequest* req) {
+    if (!requireAuth(req)) return;
+    String name = req->hasParam("datei") ? safeMp3Name(req->getParam("datei")->value()) : "";
+    if (name.isEmpty()) return sendError(req, 400, "Dateiname fehlt");
+    String p = String(MUSIC_DIR "/") + name;
+    if (!photos::fs().exists(p)) return sendError(req, 404, "Titel nicht gefunden");
+    if (music::title() == name) music::stop();
+    delay(50);
+    photos::fs().remove(p);
+    music::rescan();
+    sendOk(req);
+  });
+
+  server.on("/api/lampe", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!requireAuth(req)) return;
+    AsyncJsonResponse* res = new AsyncJsonResponse();
+    lamp::toJson(res->getRoot().to<JsonObject>());
+    res->setLength();
+    req->send(res);
+  });
+
+  onJson("/api/lampe", HTTP_POST, [](AsyncWebServerRequest* req, JsonVariant& json) {
+    if (!requireAuth(req)) return;
+    if (!lamp::configured()) return sendError(req, 409, "Lampe nicht eingerichtet");
+    String a = json["aktion"] | "";
+    if (a == "an") lamp::on();
+    else if (a == "aus") lamp::off();
+    else if (a == "umschalten") lamp::toggle();
+    else if (a == "aktualisieren") lamp::refreshSoon();
+    else if (a == "farbe") {
+      String f = json["farbe"] | "";
+      if (f.length() != 7 || f[0] != '#') return sendError(req, 400, "Farbe #RRGGBB");
+      lamp::setColor(strtoul(f.c_str() + 1, nullptr, 16));
+    } else if (a == "szene") {
+      String id = json["id"] | "";
+      if (id.isEmpty()) return sendError(req, 400, "Szene fehlt");
+      lamp::startScene(id);
+    } else return sendError(req, 400, "Unbekannte Aktion");
+    sendOk(req);
+  });
+}
+
 // ----------------------------------------------------------------------------------- Seiten
 
 void routesPages() {
@@ -433,6 +592,7 @@ void begin() {
   routesAuth();
   routesSettings();
   routesPhotos();
+  routesExtras();
   routesPages();
   server.begin();
 }

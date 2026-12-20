@@ -27,6 +27,15 @@
 #define PIN_SD_D2  48
 #define PIN_SD_D3  47
 
+// Audio: I2S zum Codec ES8311
+#define PIN_I2S_MCLK  4
+#define PIN_I2S_BCLK  5
+#define PIN_I2S_WS    7
+#define PIN_I2S_DOUT  8    // ESP -> Codec (Lautsprecher)
+#define PIN_I2S_DIN   6    // Codec -> ESP (Mikrofon)
+#define MUSIC_DIR     "/musik"
+#define MUSIC_MAX_BYTES (40UL * 1024UL * 1024UL)
+
 // Sonstiges
 #define PIN_BOOT_BTN  0
 #define PIN_AMP_EN    1    // low = Verstärker an
