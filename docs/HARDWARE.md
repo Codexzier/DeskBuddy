@@ -53,9 +53,9 @@ Quellen (gelesen am 12.12.2026):
 |---|---|---|
 | microSD (SDMMC, 4 Bit) | CLK 38, CMD 40, D0 39, D1 41, D2 48, D3 47 | für MP3-Dateien, Bilder, Schriften |
 | USB (nativ) | 19 / 20 | Programmieren und serieller Monitor („USB CDC On Boot“ = Enabled) |
-| UART-Buchse (4P, 1,25 mm) | TX 43, RX 44 | frei nutzbar, wenn kein externer USB-Seriell-Adapter dranhängt |
-| I2C-Buchse (4P, 1,25 mm) | SDA 16, SCL 15 | **derselbe Bus** wie Touch und Codec, Pull-ups 4,7 kΩ auf 3,3 V |
-| Erweiterungsbuchse „IO“ (4P, 1,25 mm) | GPIO 2, 3, 14, 21 | die einzigen wirklich freien GPIOs |
+| UART-Buchse P2 (4P, 1,25 mm) | Pin 1 = **+5 V**, Pin 2 = GND, Pin 3 = TX (GPIO 43), Pin 4 = RX (GPIO 44) | frei nutzbar, wenn kein externer USB-Seriell-Adapter dranhängt; für den Radarsensor RD-03D vorgesehen |
+| I2C-Buchse P4 (4P, 1,25 mm) | Pin 1 = 3,3 V, Pin 2 = GND, Pin 3 = SCL 15, Pin 4 = SDA 16 | **derselbe Bus** wie Touch und Codec, Pull-ups 4,7 kΩ auf 3,3 V |
+| Erweiterungsbuchse „IO“ P3 (4P, 1,25 mm) | Pin 1 = GPIO 2, Pin 2 = GPIO 3, Pin 3 = GPIO 14, Pin 4 = GPIO 21 | die einzigen wirklich freien GPIOs; **keine Versorgung, kein GND an dieser Buchse** |
 | Akku-Buchse (2P, 1,25 mm) | – | 3,7-V-LiPo, Polung beachten |
 
 Intern belegt (nicht verwenden): GPIO 26–37 (Flash und PSRAM).
@@ -78,10 +78,13 @@ hat zwei I2C-Controller; jeder GPIO kann per GPIO-Matrix SDA/SCL sein.
 
 | Sensor-Modul | Board |
 |---|---|
-| SDA | GPIO 21 |
-| SCL | GPIO 14 |
-| VIN | 3,3 V |
-| GND | GND |
+| SDA | GPIO 21 (Erweiterungsbuchse Pin 4) |
+| SCL | GPIO 14 (Erweiterungsbuchse Pin 3) |
+| VIN | 3,3 V (I2C-Buchse Pin 1) |
+| GND | GND (I2C-Buchse Pin 2) |
+
+Die Erweiterungsbuchse hat keine Versorgungspins (Schaltplan geprüft am 18.12.2026). 3,3 V und GND kommen
+deshalb von der I2C-Buchse; dort nur die Pins 1 und 2 belegen, SDA/SCL der I2C-Buchse bleiben frei.
 
 ```cpp
 TwoWire sensorBus = TwoWire(1);           // Wire (Bus 0) bleibt bei Touch + Codec auf 16/15
@@ -95,8 +98,7 @@ Hinweise:
 
 - **Spannung:** Mit 3,3 V versorgen, dann liegen auch die Pull-ups auf 3,3 V. Viele Kombi-Module
   „ENS160 + AHT21“ haben eigene Pull-ups und einen Regler; bei 3,3 V-Versorgung ist das unkritisch.
-  Die Versorgungspins der 4P-Buchsen vor dem Anschließen mit dem Multimeter prüfen (im Schaltplan nicht
-  eindeutig lesbar).
+  Pin 1 ist auf der Platine markiert; vor dem ersten Anschließen trotzdem mit dem Multimeter nachmessen.
 - **ENS160:** braucht nach dem Einschalten ca. 3 Minuten Aufwärmzeit, im allerersten Betrieb etwa 24–48 h
   bis die Werte stabil sind. Temperatur und Feuchte vom AHT21 an den ENS160 zur Kompensation übergeben.
 - **Einbau:** Der Sensor sollte einige Zentimeter vom Board und vom Akku entfernt sitzen, sonst misst der
@@ -122,11 +124,44 @@ Hinweise:
 | Nachtmodus, Display dimmen | Hintergrundlicht PWM GPIO 45 | gut (zeitgesteuert, da kein Lichtsensor) |
 | Akkubetrieb mit Anzeige | Akku-ADC GPIO 9 | gut; Ladezustand nur über Spannung schätzbar |
 | Uhr, Wecker, Timer, Pomodoro | WLAN (NTP) + Audio | gut |
-| Taste für Schnellaktion | BOOT-Taste GPIO 0 | gut (z. B. Lampe umschalten, Stummschalten) |
+| Taste für Schnellaktion | BOOT-Taste GPIO 0 | gut (z. B. Lampe umschalten, Stummschalten; 10 s halten = Werkszustand) |
+| Augen folgen Personen | Radar RD-03D an UART-Buchse | gut bei USB-Versorgung; still sitzende Personen erkennt das Radar schlecht |
 
 Nicht sinnvoll machbar ohne Zusatzhardware: Bewegungserkennung durch Anheben/Schütteln (keine IMU),
 Gesichts-/Personenerkennung (keine Kamera), automatische Helligkeit (kein Lichtsensor).
-Für Anwesenheit wäre ein PIR- oder mmWave-Sensor (z. B. LD2410 über UART 43/44) eine gute Ergänzung.
+Für Anwesenheit und Blickrichtung ist der mmWave-Radarsensor RD-03D an der UART-Buchse vorgesehen (nächster Abschnitt).
+
+## Radarsensor RD-03D
+
+Ai-Thinker RD-03D: 24-GHz-Radar, verfolgt bis zu 3 Personen mit X/Y-Position in mm, ca. 10 Messungen pro Sekunde,
+bis ca. 8 m, Blickfeld ca. ±60°. Versorgung **5 V**, Spitzenstrom über 200 mA, UART mit **3,3-V-Pegel**
+(kein Pegelwandler nötig), 256 000 Baud 8N1. Stecker 4P, 1,25 mm (Molex-PicoBlade-kompatibel).
+
+**Prüfung der Pins (Schaltplan, 18.12.2026): Ja, es gibt einen freien UART mit 5 V.** Die UART-Buchse P2 führt
+UART0 und +5 V heraus. Das ist die beste Wahl, weil das Log über USB-CDC läuft und UART0 damit frei ist.
+
+| RD-03D | UART-Buchse P2 | ESP32-S3 |
+|---|---|---|
+| 5V | Pin 1 (+5 V) | – |
+| GND | Pin 2 | – |
+| TX | Pin 4 (RXD0, 100 Ω in Reihe) | GPIO 44 (RX) |
+| RX | Pin 3 (TXD0, 100 Ω in Reihe) | GPIO 43 (TX) |
+
+Wichtig:
+
+- **Nur mit USB-Versorgung zuverlässig.** Das +5-V-Netz kommt bei USB von VBUS. Im Akkubetrieb schaltet der
+  MOSFET Q3 den Akku direkt auf +5 V, dann liegen nur 3,0–4,2 V an. Das ist für den RD-03D zu wenig. Die Firmware
+  erkennt fehlende Datenrahmen und schaltet die Augen auf eigene Animation.
+- **Netzteil mit mindestens 1 A** verwenden: Radar, Display, ESP32 und laute Musik zusammen können über 500 mA ziehen.
+- Die Pinreihenfolge am RD-03D unterscheidet sich je nach Modulversion. Immer den Aufdruck am Modul lesen und das
+  Kabel selbst crimpen bzw. umpinnen; ein 1:1-Kabel passt nicht.
+- Beim Einschalten gibt der ROM-Bootloader Text auf GPIO 43 aus. Der Sensor ignoriert das; Befehle erst ca. 500 ms
+  nach dem Start senden.
+- Die UART-Buchse ist dann belegt. Zum Programmieren und für das Log reicht USB-C.
+- **Ausweichlösung:** UART1 per GPIO-Matrix auf GPIO 2/3 (Erweiterungsbuchse). 5 V und GND trotzdem von der
+  UART-Buchse Pin 1/2 holen. Dann sind aber keine freien GPIOs mehr für Lampe/Relais übrig.
+
+Software und Augen-Animation: [KONZEPT.md](KONZEPT.md#ruheansicht-augen-folgen-dem-radar).
 
 ### Weiterverwendung aus SmartDisplay
 
