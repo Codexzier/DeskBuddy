@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include "config.h"
 
 // Alle Einstellungen, die über die Webseite geändert werden und im NVS bleiben.
 enum class Orientation : uint8_t { Hochkant = 0, Quer = 1, Hochkant180 = 2, Quer180 = 3 };
@@ -37,6 +38,9 @@ struct Settings {
   String   lampeZiel = "all";        // "all" oder MAC eines Empfängers
   // Musik
   uint8_t  lautstaerke = 10;         // 0..21
+  // Nachrichten per Sprachbefehl („Hi ESP“ → „newsletter“)
+  bool     spracheAktiv = true;
+  String   nachrichtenFeed = NEWS_FEED_DEFAULT;   // Podcast-RSS-Feed, neueste Folge wird gespielt
 };
 
 namespace settings {

@@ -127,7 +127,29 @@
           <div class="queue" id="muQueue" style="width:100%"></div>
         </div>
       </div>
-      <div class="grid-wrap"><table class="list" id="muList"></table><div class="empty hidden" id="muEmpty">Noch keine Musik. MP3-Dateien hochladen oder auf der microSD in den Ordner /musik kopieren.</div></div>
+      <div class="music-bottom">
+        <div class="grid-wrap"><table class="list" id="muList"></table><div class="empty hidden" id="muEmpty">Noch keine Musik. MP3-Dateien hochladen oder auf der microSD in den Ordner /musik kopieren.</div></div>
+        <div class="card stack" id="nwCard">
+          <h3>Nachrichten</h3>
+          <div class="state-line"><span class="dot" id="nwDot"></span><span id="nwVoice">–</span></div>
+          <div class="muted small">Sag <b>„Hi ESP“</b>, warte auf die blaue LED, dann <b>„newsletter“</b>. Die neueste Folge wird abgespielt, Tippen aufs Display oder die BOOT-Taste stoppt.</div>
+          <label class="switch"><input type="checkbox" id="nwVoiceOn"> Sprachbefehl aktiv</label>
+          <label class="field"><span>Sendung</span>
+            <select id="nwFeedSel">
+              <option value="https://www.tagesschau.de/multimedia/sendung/tagesschau_in_100_sekunden/podcast-ts100-audio-100~podcast.xml">tagesschau in 100 Sekunden</option>
+              <option value="https://www.deutschlandfunk.de/podcast-104.xml">Deutschlandfunk – Der Tag</option>
+              <option value="eigen">Eigener Podcast-Feed …</option>
+            </select>
+          </label>
+          <label class="field hidden" id="nwFeedWrap"><span>Feed-Adresse (RSS)</span><input type="text" id="nwFeed" maxlength="200" placeholder="https://…/feed.xml"></label>
+          <div class="row">
+            <button class="btn primary" id="nwPlay">▶ Jetzt abspielen</button>
+            <button class="btn" id="nwStop">⏹ Stopp</button>
+          </div>
+          <div class="muted small" id="nwState"></div>
+          <div class="err-text" id="nwErr"></div>
+        </div>
+      </div>
     </section>
 
     <!-- Lampe -->

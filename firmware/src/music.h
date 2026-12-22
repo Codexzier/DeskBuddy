@@ -11,8 +11,10 @@ void next();
 void play(int index);
 void stop();
 void rescan();
+void playStream(const String& url, const String& title);   // Nachrichten-Folge (HTTP/HTTPS)
+void playSound(const char* path);                          // kurzer Ton aus LittleFS (WAV/MP3)
 bool playing();
-String title();
+String title();                       // Titel oder Name der Nachrichten-Folge
 void toJson(JsonObject out);
 const char* dir();   // "/musik"
 }

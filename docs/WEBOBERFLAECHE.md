@@ -94,7 +94,7 @@ scrollen innerhalb ihres Bereichs. Auf dem Smartphone rutscht das Menü nach obe
 |---|---|
 | Übersicht | aktuelle Ansicht (Augen / Bilderrahmen) mit Umschalter, Wetter mit Ortssuche, WLAN-Signal, Speicher, Radar-Status, Firmware-Version |
 | Bilder | Upload (Knopf + Drag & Drop), Bilderliste als Raster mit Miniaturen, Reihenfolge, Darstellung (wie in [KONZEPT.md](KONZEPT.md#anwendung-digitaler-bilderrahmen)) |
-| Musik | Wiedergabe (zurück, Play/Pause, vor, Stopp, Lautstärke), MP3-Upload (Knopf + Drag & Drop, bis 40 MB je Datei), Titelliste mit Abspielen und Löschen |
+| Musik | Wiedergabe (zurück, Play/Pause, vor, Stopp, Lautstärke), MP3-Upload (Knopf + Drag & Drop, bis 40 MB je Datei), Titelliste mit Abspielen und Löschen; Karte „Nachrichten“: Zustand der Spracherkennung, Sprachbefehl ein/aus, Sendung oder eigener Feed, „Jetzt abspielen“, Stopp |
 | Lampe | An/Aus, Farbe, Szenen des Lightcontrollers; Adresse des Lightcontrollers (`IP:8088`) und Empfänger (`all` oder MAC) |
 | Anzeige & Zeiten | Ausrichtung, Helligkeit, Bildschirm-Aus-Zeiten, Wachzeit nach Touch, Bildwechsel-Intervall, Augen/Radar (Abschnitt 5) |
 | WLAN & PIN | PIN ändern, alle Geräte abmelden, WLAN neu einrichten, Neustart, Werkszustand |
@@ -218,6 +218,8 @@ Details zur Augen-Animation: [KONZEPT.md](KONZEPT.md#ruheansicht-augen-folgen-de
 | POST | `/api/musik/steuerung` | `aktion`: `play` (`index`), `umschalten`, `vor`, `zurueck`, `stopp`, `lautstaerke` (`wert` 0–21) | ja |
 | GET | `/api/lampe` | eingerichtet, erreichbar, an, aktive Szene, Szenenliste | ja |
 | POST | `/api/lampe` | `aktion`: `an`, `aus`, `umschalten`, `farbe` (`farbe`), `szene` (`id`), `aktualisieren` | ja |
+| GET | `/api/nachrichten` | `status` (`bereit`, `laedt`, `spielt`, `fehler`), Titel der Folge, Fehler, Feed; `sprache.zustand` (`aus`, `modell_fehlt`, `fehler`, `startet`, `lauscht`, `hoert`, `pausiert`) | ja |
+| POST | `/api/nachrichten` | `aktion`: `abspielen` (wie der Sprachbefehl), `stopp` | ja |
 
 Umsetzung: [firmware/](../firmware/README.md).
 
@@ -229,7 +231,8 @@ Umsetzung: [firmware/](../firmware/README.md).
   "augen":         { "radar": true, "spiegeln": false, "farbe": "#00E5FF" },
   "wetter":        { "ort": "Flensburg", "lat": 54.7833, "lon": 9.4333 },
   "lampe":         { "adresse": "192.168.178.20:8088", "farbe": "#FF9329", "ziel": "all" },
-  "musik":         { "lautstaerke": 10 }
+  "musik":         { "lautstaerke": 10 },
+  "nachrichten":   { "sprache": true, "feed": "https://www.tagesschau.de/…/podcast-ts100-audio-100~podcast.xml" }
 }
 ```
 

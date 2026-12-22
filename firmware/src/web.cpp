@@ -9,6 +9,8 @@
 #include "weather.h"
 #include "music.h"
 #include "lamp.h"
+#include "voice.h"
+#include "news.h"
 #include <ESPAsyncWebServer.h>
 #include <AsyncJson.h>
 #include <ArduinoJson.h>
@@ -552,6 +554,27 @@ void routesExtras() {
       if (id.isEmpty()) return sendError(req, 400, "Szene fehlt");
       lamp::startScene(id);
     } else return sendError(req, 400, "Unbekannte Aktion");
+    sendOk(req);
+  });
+
+  // Nachrichten per Sprachbefehl
+  server.on("/api/nachrichten", HTTP_GET, [](AsyncWebServerRequest* req) {
+    if (!requireAuth(req)) return;
+    AsyncJsonResponse* res = new AsyncJsonResponse();
+    JsonObject o = res->getRoot().to<JsonObject>();
+    news::toJson(o);
+    voice::toJson(o["sprache"].to<JsonObject>());
+    res->setLength();
+    req->send(res);
+  });
+  onJson("/api/nachrichten", HTTP_POST, [](AsyncWebServerRequest* req, JsonVariant& json) {
+    if (!requireAuth(req)) return;
+    String a = json["aktion"] | "";
+    if (a == "abspielen") {
+      if (net::staIp().isEmpty()) return sendError(req, 409, "Kein WLAN – Nachrichten brauchen Internet");
+      news::request();
+    } else if (a == "stopp") news::stop();
+    else return sendError(req, 400, "Unbekannte Aktion");
     sendOk(req);
   });
 }

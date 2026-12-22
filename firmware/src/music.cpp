@@ -3,6 +3,9 @@
 #include "settings.h"
 #include "photos.h"
 #include "codec.h"
+#include "voice.h"
+#include "news.h"
+#include <LittleFS.h>
 #include <Audio.h>
 #include <algorithm>
 #include <vector>
@@ -11,7 +14,8 @@
 #include <freertos/semphr.h>
 
 namespace {
-enum class Cmd : uint8_t { Play, Toggle, Next, Prev, Stop, Rescan };
+enum class Cmd : uint8_t { Play, Toggle, Next, Prev, Stop, Rescan, Stream, Sound };
+enum class Src : uint8_t { None, Track, Stream, Sound };
 struct Msg {
   Cmd cmd;
   int arg;
@@ -28,8 +32,46 @@ bool isPaused = false;
 bool available = false;
 volatile bool eof = false;
 uint32_t posS = 0, durS = 0;
+Src src = Src::None;
+String pendingUrl, pendingTitle, streamTitle;   // unter mtx
+const char* pendingSound = nullptr;
 
 void amp(bool on) { digitalWrite(PIN_AMP_EN, on ? LOW : HIGH); }
+
+void stopPlayback();
+
+// Vor jeder Wiedergabe: Takt-Pins vom Mikrofon an den Player, Verstärker an
+void prepare(Src s) {
+  audio->stopSong();
+  voice::releaseMic();
+  src = s;
+  amp(true);
+}
+
+void started(bool ok) {
+  xSemaphoreTake(mtx, portMAX_DELAY);
+  isPlaying = ok;
+  isPaused = false;
+  xSemaphoreGive(mtx);
+  if (!ok) {
+    src = Src::None;
+    amp(false);
+    voice::reclaimMic();
+  }
+}
+
+void stopPlayback() {
+  Src was = src;
+  audio->stopSong();
+  amp(false);
+  src = Src::None;
+  xSemaphoreTake(mtx, portMAX_DELAY);
+  isPlaying = false;
+  isPaused = false;
+  xSemaphoreGive(mtx);
+  voice::reclaimMic();
+  if (was == Src::Stream) news::onEnded(false);
+}
 
 void scan() {
   std::vector<TrackInfo> list;
@@ -66,22 +108,29 @@ void startTrack(int idx) {
   String path = String(MUSIC_DIR "/") + trackInfo[idx].name;
   current = idx;
   xSemaphoreGive(mtx);
-  amp(true);
+  if (src == Src::Stream) news::onEnded(false);   // Titel ersetzt die Nachrichten
+  prepare(Src::Track);
   bool ok = audio->connecttoFS(photos::fs(), path.c_str());
-  xSemaphoreTake(mtx, portMAX_DELAY);
-  isPlaying = ok;
-  isPaused = false;
-  xSemaphoreGive(mtx);
-  if (!ok) { amp(false); log_w("Titel %s nicht abspielbar", path.c_str()); }
+  started(ok);
+  if (!ok) log_w("Titel %s nicht abspielbar", path.c_str());
 }
 
-void stopPlayback() {
-  audio->stopSong();
-  amp(false);
+void startStream() {
   xSemaphoreTake(mtx, portMAX_DELAY);
-  isPlaying = false;
-  isPaused = false;
+  String url = pendingUrl;
+  streamTitle = pendingTitle;
   xSemaphoreGive(mtx);
+  prepare(Src::Stream);
+  bool ok = audio->connecttohost(url.c_str());
+  started(ok);
+  if (ok) news::onStarted();
+  else news::onEnded(true);
+}
+
+void startSound(const char* path) {
+  if (src == Src::Track || src == Src::Stream) return;   // Hinweistöne unterbrechen keine Wiedergabe
+  prepare(Src::Sound);
+  started(audio->connecttoFS(LittleFS, path));
 }
 
 void task(void*) {
@@ -97,8 +146,10 @@ void task(void*) {
           if (isPlaying && audio->getAudioCurrentTime() > 3) startTrack(current);
           else startTrack(current - 1);
           break;
+        case Cmd::Stream: startStream(); break;
+        case Cmd::Sound: startSound(pendingSound); break;
         case Cmd::Toggle:
-          if (!isPlaying) startTrack(current < 0 ? 0 : current);
+          if (!isPlaying || src == Src::Sound) startTrack(current < 0 ? 0 : current);
           else {
             audio->pauseResume();
             xSemaphoreTake(mtx, portMAX_DELAY);
@@ -117,9 +168,16 @@ void task(void*) {
     }
     if (eof) {
       eof = false;
-      startTrack(current + 1);   // Wiedergabeliste weiter, am Ende von vorn
+      if (src == Src::Track) startTrack(current + 1);   // Wiedergabeliste weiter, am Ende von vorn
+      else stopPlayback();                              // Nachrichten oder Ton zu Ende
     }
     audio->loop();
+    // Nachrichten-Strom abgebrochen (ohne Ende-Meldung): nach 3 s aufräumen
+    static uint32_t idleSince = 0;
+    if (isPlaying && !isPaused && src != Src::Track && !audio->isRunning()) {
+      if (!idleSince) idleSince = millis();
+      else if (millis() - idleSince > 3000) { idleSince = 0; stopPlayback(); }
+    } else idleSince = 0;
     if (isPlaying) {
       posS = audio->getAudioCurrentTime();
       durS = audio->getAudioFileDuration();
@@ -159,14 +217,28 @@ void togglePlay() { send(Cmd::Toggle); }
 void next() { send(Cmd::Next); }
 void play(int index) { send(Cmd::Play, index); }
 void stop() { send(Cmd::Stop); }
+
+void playStream(const String& url, const String& title) {
+  xSemaphoreTake(mtx, portMAX_DELAY);
+  pendingUrl = url;
+  pendingTitle = title;
+  xSemaphoreGive(mtx);
+  send(Cmd::Stream);
+}
+
+void playSound(const char* path) {
+  pendingSound = path;
+  send(Cmd::Sound);
+}
 void rescan() { send(Cmd::Rescan); }
 const char* dir() { return MUSIC_DIR; }
 
-bool playing() { return isPlaying && !isPaused; }
+bool playing() { return isPlaying && !isPaused && src != Src::Sound; }
 
 String title() {
   xSemaphoreTake(mtx, portMAX_DELAY);
-  String t = (current >= 0 && current < (int)trackInfo.size()) ? trackInfo[current].name : "";
+  String t = src == Src::Stream ? streamTitle
+           : (current >= 0 && current < (int)trackInfo.size()) ? trackInfo[current].name : "";
   xSemaphoreGive(mtx);
   return t;
 }
@@ -174,12 +246,15 @@ String title() {
 void toJson(JsonObject out) {
   xSemaphoreTake(mtx, portMAX_DELAY);
   out["codec"] = available;
-  out["spielt"] = isPlaying && !isPaused;
-  out["pausiert"] = isPlaying && isPaused;
-  out["index"] = current;
-  out["titel"] = (current >= 0 && current < (int)trackInfo.size()) ? trackInfo[current].name : "";
-  out["position_s"] = isPlaying ? posS : 0;
-  out["dauer_s"] = isPlaying ? durS : 0;
+  bool track = src == Src::Track || src == Src::Stream;
+  out["spielt"] = track && isPlaying && !isPaused;
+  out["pausiert"] = track && isPlaying && isPaused;
+  out["quelle"] = src == Src::Stream ? "nachrichten" : src == Src::Track ? "titel" : "";
+  out["index"] = src == Src::Stream ? -1 : current;
+  out["titel"] = src == Src::Stream ? streamTitle
+               : (current >= 0 && current < (int)trackInfo.size()) ? trackInfo[current].name : "";
+  out["position_s"] = track && isPlaying ? posS : 0;
+  out["dauer_s"] = track && isPlaying ? durS : 0;
   out["lautstaerke"] = settings::get().lautstaerke;
   out["ordner"] = MUSIC_DIR;
   JsonArray arr = out["titelliste"].to<JsonArray>();
