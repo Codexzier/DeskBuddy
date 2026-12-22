@@ -36,6 +36,13 @@
 #define MUSIC_DIR     "/musik"
 #define MUSIC_MAX_BYTES (40UL * 1024UL * 1024UL)
 
+// Nachrichten per Sprachbefehl: Wake-Word „Hi ESP“ (WakeNet9), Befehl „newsletter“ (MultiNet5, englisch)
+#define NEWS_FEED_DEFAULT "https://www.tagesschau.de/multimedia/sendung/tagesschau_in_100_sekunden/podcast-ts100-audio-100~podcast.xml"
+#define NEWS_FEED_MAX_SCAN (512UL * 1024UL)   // Feed nur bis zur ersten <enclosure> lesen, höchstens so viel
+#define SR_SAMPLE_RATE 16000
+#define SR_MODEL_PARTITION "model"
+#define SOUND_ERROR "/sounds/fehler.wav"
+
 // Sonstiges
 #define PIN_BOOT_BTN  0
 #define PIN_AMP_EN    1    // low = Verstärker an

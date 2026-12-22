@@ -8,6 +8,8 @@
 #include "music.h"
 #include "eyes.h"
 #include "weather.h"
+#include "voice.h"
+#include "news.h"
 #include <FS.h>
 #include <LovyanGFX.hpp>
 #include <time.h>
@@ -321,6 +323,29 @@ void drawCenterOverlayText(const String& l1, const String& l2) {
   center.drawString(l2, W / 2, CENTER_H - 6);
 }
 
+// Sprachbefehl und Nachrichten haben Vorrang vor dem Bilderrahmen: dann sind die Augen zu sehen
+bool speechFocus() { return voice::state() == voice::State::Hoert || news::active(); }
+
+// Hinweis zum Sprachbefehl oben im Augenbereich (Display-Schrift ohne Umlaute)
+void drawSpeechOverlay() {
+  String l1, l2;
+  uint16_t col = TFT_CYAN;
+  if (voice::state() == voice::State::Hoert) { l1 = "Ich hoere zu ..."; l2 = "Sag: \"newsletter\""; }
+  else if (news::state() == news::State::Laedt) { l1 = "Nachrichten"; l2 = "werden geladen ..."; }
+  else if (news::state() == news::State::Spielt) {
+    l1 = "Nachrichten";
+    l2 = "Tippen = Stopp";
+    col = TFT_WHITE;
+  } else return;
+  center.setTextDatum(textdatum_t::top_center);
+  center.setFont(FONT_M);
+  center.setTextColor(col, TFT_BLACK);
+  center.drawString(l1, W / 2, 6);
+  center.setFont(FONT_S);
+  center.setTextColor(0xBDF7, TFT_BLACK);
+  center.drawString(l2, W / 2, 30);
+}
+
 void drawSetupScreen() {
   lcd.fillScreen(TFT_BLACK);
   lcd.setTextColor(TFT_WHITE);
@@ -431,6 +456,7 @@ void updateEyes(uint32_t now) {
 
 void renderEyes(uint32_t now, bool noPhotosHint) {
   eyes.draw(center, cfg.farbe);
+  drawSpeechOverlay();
   if (now < infoUntil) {
     drawCenterOverlayText("http://" MDNS_NAME ".local", address());
   } else if (noPhotosHint) {
@@ -480,7 +506,11 @@ void handleTap(int x, int y, uint32_t now) {
     return;
   }
   if (shown != Screen::Normal) return;
-  bool photoMode = cfg.ansicht == ViewMode::Bilderrahmen && !photoIds.empty();
+  bool photoMode = cfg.ansicht == ViewMode::Bilderrahmen && !photoIds.empty() && !speechFocus();
+  if (y < H - MUSIC_H && news::active()) {   // Tippen auf Augen oder Foto stoppt die Nachrichten
+    news::stop();
+    return;
+  }
   if (photoMode && !barsVisible) {
     barsUntil = now + 5000;   // Leisten einblenden
     return;
@@ -558,7 +588,7 @@ void frame() {
   if (now < msgUntil) want = Screen::Message;
 
   // Bildschirm an/aus
-  bool on = !inOffWindow() || now < wakeUntil || want != Screen::Normal;
+  bool on = !inOffWindow() || now < wakeUntil || want != Screen::Normal || speechFocus();
   if (on != screenOn) {
     screenOn = on;
     setBacklight(on);
@@ -593,7 +623,7 @@ void frame() {
 
   // Normalbetrieb
   refreshPhotoList();
-  bool photoMode = cfg.ansicht == ViewMode::Bilderrahmen && !photoIds.empty();
+  bool photoMode = cfg.ansicht == ViewMode::Bilderrahmen && !photoIds.empty() && !speechFocus();
 
   if (photoMode) {
     bool wantBars = now < barsUntil;
@@ -613,6 +643,7 @@ void frame() {
     return;
   }
 
+  photoDrawn = false;   // nach Sprachbefehl/Nachrichten das Foto neu zeichnen
   if (!barsVisible) {   // aus dem Bilderrahmen zurück
     barsVisible = true;
     lcd.fillScreen(TFT_BLACK);

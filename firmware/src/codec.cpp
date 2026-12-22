@@ -1,5 +1,6 @@
 // ES8311-Initialisierung nach dem Espressif-Treiber (Apache-2.0), den auch das Freenove-Beispiel
-// Sketch_07.1_Music nutzt: MCLK vom Pin, 16 Bit, I2S-Slave, DAC an, Ausgang an.
+// Sketch_07.1_Music nutzt: MCLK vom Pin, 16 Bit, I2S-Slave, DAC an, Ausgang an,
+// ADC für das Mikrofon an.
 // Die I2C-Zugriffe laufen über den I2C-Treiber von LovyanGFX, der auch den Touch bedient.
 #include "codec.h"
 #include "config.h"
@@ -7,6 +8,9 @@
 #include <LovyanGFX.hpp>
 
 namespace {
+// Verstärkung des Mikrofons in 6-dB-Schritten (0..7). Erkennt das Gerät „Hi ESP“ schlecht, hier anpassen:
+// zu leise → größer, Übersteuerung (Erkennung nur aus der Ferne) → kleiner.
+const uint8_t MIC_DIGITAL_GAIN = 3;   // 18 dB
 const int PORT = 0;
 const int ADDR = 0x18;
 
@@ -60,6 +64,8 @@ bool begin() {
        wr(0x37, 0x08);
   // DAC-Lautstärke fest auf 85 %, geregelt wird digital im Player
   ok = ok && wr(0x32, 85 * 256 / 100 - 1);
+  // Mikrofon für die Spracherkennung: analoger Eingang MIC1P, PGA 30 dB, digital +MIC_DIGITAL_GAIN × 6 dB, ADC-Pegel 0 dB
+  ok = ok && wr(0x14, 0x1A) && wr(0x16, MIC_DIGITAL_GAIN) && wr(0x17, 0xBF);
   if (!ok) log_e("ES8311: Konfiguration unvollständig");
   return ok;
 }

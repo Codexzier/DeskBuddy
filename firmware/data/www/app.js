@@ -100,7 +100,7 @@ async function startApp() {
   clearInterval(statusTimer);
   statusTimer = setInterval(() => {
     refreshStatus();
-    if (currentPage === 'musik') loadMusic(false);
+    if (currentPage === 'musik') { loadMusic(false); loadNews(); }
     if (currentPage === 'lampe') loadLamp();
   }, 5000);
 }
@@ -112,7 +112,7 @@ function route() {
   if (page === 'bilder') loadPhotos();
   if (page === 'anzeige') fillSettings();
   if (page === 'uebersicht') loadWeather();
-  if (page === 'musik') loadMusic(true);
+  if (page === 'musik') { loadMusic(true); fillNewsForm(); loadNews(); }
   if (page === 'lampe') { fillLampForm(); loadLamp(); }
   currentPage = page;
 }
@@ -573,6 +573,66 @@ function bindMusic() {
   drop.addEventListener('drop', (e) => { const f = [...e.dataTransfer.files]; if (f.length) uploadMusic(f); });
 }
 
+// ------------------------------------------------------------------ Nachrichten
+
+const NEWS_VOICE = {
+  aus: ['', 'Sprachbefehl ausgeschaltet'],
+  modell_fehlt: ['err', 'Sprachmodell fehlt – einmalig „pio run -t uploadmodel“ ausführen'],
+  fehler: ['err', 'Spracherkennung startet nicht (Mikrofon/Codec prüfen)'],
+  startet: ['warn', 'Spracherkennung startet …'],
+  lauscht: ['ok', 'Hört auf „Hi ESP“'],
+  hoert: ['ok', 'Hört zu: jetzt „newsletter“ sagen'],
+  pausiert: ['warn', 'Pausiert, solange etwas abgespielt wird'],
+};
+
+function fillNewsForm() {
+  if (!settings || !settings.nachrichten) return;
+  const n = settings.nachrichten;
+  $('#nwVoiceOn').checked = n.sprache;
+  const sel = $('#nwFeedSel');
+  const known = [...sel.options].some((o) => o.value === n.feed);
+  sel.value = known ? n.feed : 'eigen';
+  $('#nwFeed').value = known ? '' : n.feed;
+  $('#nwFeedWrap').classList.toggle('hidden', known);
+}
+
+async function loadNews() {
+  let n;
+  try { n = await api('GET', '/api/nachrichten'); } catch (e) { return; }
+  const [cls, text] = NEWS_VOICE[n.sprache.zustand] || ['', n.sprache.zustand];
+  $('#nwDot').className = 'dot ' + cls;
+  $('#nwVoice').textContent = text;
+  const st = { bereit: '', laedt: 'Folge wird geladen …', spielt: 'Spielt: ' + n.titel, fehler: '' }[n.status];
+  $('#nwState').textContent = st || (n.titel && n.status === 'bereit' ? 'Zuletzt: ' + n.titel : '');
+  $('#nwErr').textContent = n.status === 'fehler' ? n.fehler : '';
+  $('#nwStop').disabled = !(n.status === 'laedt' || n.status === 'spielt');
+}
+
+async function newsCmd(aktion) {
+  $('#nwErr').textContent = '';
+  try { await api('POST', '/api/nachrichten', { aktion }); setTimeout(() => { loadNews(); loadMusic(false); }, 1500); } catch (e) { $('#nwErr').textContent = e.message; }
+}
+
+function bindNews() {
+  $('#nwPlay').addEventListener('click', () => newsCmd('abspielen'));
+  $('#nwStop').addEventListener('click', () => newsCmd('stopp'));
+  $('#nwVoiceOn').addEventListener('change', async () => {
+    if (!(await saveSettings({ nachrichten: { sprache: $('#nwVoiceOn').checked } }))) fillNewsForm();
+    setTimeout(loadNews, 800);
+  });
+  $('#nwFeedSel').addEventListener('change', async () => {
+    const v = $('#nwFeedSel').value;
+    $('#nwFeedWrap').classList.toggle('hidden', v !== 'eigen');
+    if (v === 'eigen') { $('#nwFeed').focus(); return; }
+    if (!(await saveSettings({ nachrichten: { feed: v } }))) fillNewsForm();
+  });
+  $('#nwFeed').addEventListener('change', async () => {
+    const v = $('#nwFeed').value.trim();
+    if (!v) return;
+    if (!(await saveSettings({ nachrichten: { feed: v } }))) $('#nwErr').textContent = $('#setErr').textContent;
+  });
+}
+
 // ------------------------------------------------------------------ Lampe
 
 function fillLampForm() {
@@ -672,6 +732,7 @@ buildKeypad();
 bindSettings();
 bindWeather();
 bindMusic();
+bindNews();
 bindLamp();
 bindPhotos();
 bindSystem();

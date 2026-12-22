@@ -2,7 +2,7 @@
 """Test-Server für die DeskBuddy-Weboberfläche ohne Hardware.
 
 Liefert die Dateien aus data/www und ahmt die REST-Schnittstelle der Firmware nach
-(Anmeldung mit PIN, Einstellungen, Bilder-Upload, Einrichtung, Wetter, Musik, Lampe).
+(Anmeldung mit PIN, Einstellungen, Bilder-Upload, Einrichtung, Wetter, Musik, Lampe, Nachrichten).
 
   python3 tools/mock_server.py              # normaler Betrieb, PIN 2468
   python3 tools/mock_server.py --setup      # Ersteinrichtung (WLAN + PIN)
@@ -39,11 +39,14 @@ STATE = {
         "wetter": {"ort": "Flensburg", "lat": 54.7833, "lon": 9.4333},
         "lampe": {"adresse": "", "farbe": "#FF9329", "ziel": "all"},
         "musik": {"lautstaerke": 10},
+        "nachrichten": {"sprache": True,
+                        "feed": "https://www.tagesschau.de/multimedia/sendung/tagesschau_in_100_sekunden/podcast-ts100-audio-100~podcast.xml"},
         "ansicht": "augen",
     },
     "music": {"titel": [{"name": "Beispiel - Morgenlied.mp3", "kb": 4210}, {"name": "Beispiel - Regen.mp3", "kb": 6120}],
               "index": -1, "spielt": False, "pausiert": False, "start": 0.0, "pos": 0},
     "lamp": {"an": False, "szene": None},
+    "news": {"status": "bereit", "titel": "", "fehler": "", "seit": 0.0},
     "photos": [],
     "next_id": 1,
     "files": {},
@@ -163,7 +166,29 @@ def validate_settings(body):
             s["musik"]["lautstaerke"] = mu["lautstaerke"]
         else:
             err["musik.lautstaerke"] = "0 bis 21"
+    n = body.get("nachrichten", {})
+    if "sprache" in n:
+        s["nachrichten"]["sprache"] = bool(n["sprache"])
+    if "feed" in n:
+        f = str(n["feed"]).strip()
+        if re.fullmatch(r"https?://[^\s\"]{4,192}", f):
+            s["nachrichten"]["feed"] = f
+        else:
+            err["nachrichten.feed"] = "Adresse eines Podcast-Feeds (https://…, bis 200 Zeichen)"
     return s, err
+
+
+def news_json():
+    n = STATE["news"]
+    # Ablauf nachahmen: 2 s laden, 100 s spielen
+    if n["status"] == "laedt" and time.time() - n["seit"] > 2:
+        n.update(status="spielt", titel="tagesschau in 100 Sekunden, 22.12.2026 07:00 Uhr", seit=time.time())
+    if n["status"] == "spielt" and time.time() - n["seit"] > 100:
+        n["status"] = "bereit"
+    on = STATE["settings"]["nachrichten"]["sprache"]
+    zustand = "pausiert" if n["status"] == "spielt" else ("lauscht" if on else "aus")
+    return {"status": n["status"], "titel": n["titel"], "fehler": n["fehler"], "feed": STATE["settings"]["nachrichten"]["feed"],
+            "sprache": {"aktiv": on, "zustand": zustand, "modell": True, "wake_word": "Hi ESP", "befehl": "newsletter"}}
 
 
 SCENES = [{"id": "s1", "name": "Gemütlich"}, {"id": "s2", "name": "Lesen"}, {"id": "s3", "name": "Regenbogen"}]
@@ -171,6 +196,11 @@ SCENES = [{"id": "s1", "name": "Gemütlich"}, {"id": "s2", "name": "Lesen"}, {"i
 
 def music_json():
     m = STATE["music"]
+    if news_json()["status"] == "spielt":
+        n = STATE["news"]
+        return {"codec": True, "spielt": True, "pausiert": False, "index": -1, "quelle": "nachrichten", "titel": n["titel"],
+                "position_s": int(time.time() - n["seit"]), "dauer_s": 100, "lautstaerke": STATE["settings"]["musik"]["lautstaerke"],
+                "ordner": "/musik", "titelliste": m["titel"], "speicher_ort": "microSD", "speicher_frei": 8 * 1024 ** 3}
     pos = m["pos"]
     if m["spielt"]:
         pos += int(time.time() - m["start"])
@@ -179,7 +209,7 @@ def music_json():
         dauer = m["titel"][m["index"]]["kb"] // 16  # ~128 kbit/s
         if pos >= dauer:
             pos = dauer
-    return {"codec": True, "spielt": m["spielt"], "pausiert": m["pausiert"], "index": m["index"],
+    return {"codec": True, "spielt": m["spielt"], "pausiert": m["pausiert"], "index": m["index"], "quelle": "titel" if m["index"] >= 0 else "",
             "titel": m["titel"][m["index"]]["name"] if m["index"] >= 0 else "", "position_s": pos, "dauer_s": dauer,
             "lautstaerke": STATE["settings"]["musik"]["lautstaerke"], "ordner": "/musik",
             "titelliste": m["titel"], "speicher_ort": "microSD",
@@ -306,10 +336,11 @@ class Handler(SimpleHTTPRequestHandler):
             if self.authed():
                 self.send_json(200, STATE["settings"])
             return
-        if path in ("/api/wetter", "/api/musik", "/api/lampe"):
+        if path in ("/api/wetter", "/api/musik", "/api/lampe", "/api/nachrichten"):
             if not self.authed():
                 return
-            fn = {"/api/wetter": weather_json, "/api/musik": music_json, "/api/lampe": lamp_json}[path]
+            fn = {"/api/wetter": weather_json, "/api/musik": music_json, "/api/lampe": lamp_json,
+                  "/api/nachrichten": news_json}[path]
             return self.send_json(200, fn())
         if path == "/api/bilder":
             if not self.authed():
@@ -428,6 +459,8 @@ class Handler(SimpleHTTPRequestHandler):
             m = STATE["music"]
             a = b.get("aktion")
             n = len(m["titel"])
+            if a != "lautstaerke" and STATE["news"]["status"] in ("laedt", "spielt"):
+                STATE["news"]["status"] = "bereit"   # Titel ersetzt die Nachrichten
             if a == "play":
                 music_play(int(b.get("index", 0)))
             elif a == "umschalten":
@@ -465,6 +498,23 @@ class Handler(SimpleHTTPRequestHandler):
                 tl.append({"name": fn, "kb": (len(data) + 1023) // 1024})
                 tl.sort(key=lambda t: t["name"].lower())
                 STATE["music"]["titel"] = tl
+            return self.send_json(200, {"ok": True})
+        if path == "/api/nachrichten":
+            if not self.authed():
+                return
+            a = self.jbody().get("aktion")
+            n = STATE["news"]
+            if a == "abspielen":
+                if "eigen-fehler" in STATE["settings"]["nachrichten"]["feed"]:
+                    n.update(status="fehler", fehler="Keine Folge im Feed gefunden")
+                else:
+                    STATE["music"].update(spielt=False, pausiert=False)
+                    n.update(status="laedt", fehler="", seit=time.time())
+            elif a == "stopp":
+                if n["status"] in ("laedt", "spielt"):
+                    n["status"] = "bereit"
+            else:
+                return self.send_json(400, {"fehler": "Unbekannte Aktion"})
             return self.send_json(200, {"ok": True})
         if path == "/api/lampe":
             if not self.authed():

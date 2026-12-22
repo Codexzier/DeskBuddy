@@ -43,6 +43,8 @@ void save(const Settings& s) {
   prefs.putUInt("lam_farbe", s.lampeFarbe);
   prefs.putString("lam_ziel", s.lampeZiel);
   prefs.putUChar("mus_vol", s.lautstaerke);
+  prefs.putBool("nw_sr", s.spracheAktiv);
+  prefs.putString("nw_feed", s.nachrichtenFeed);
 }
 
 bool validMac(const String& m) {
@@ -102,6 +104,8 @@ void begin() {
   cur.lampeFarbe  = prefs.getUInt("lam_farbe", d.lampeFarbe) & 0xFFFFFF;
   cur.lampeZiel   = prefs.getString("lam_ziel", d.lampeZiel);
   cur.lautstaerke = min<uint8_t>(prefs.getUChar("mus_vol", d.lautstaerke), 21);
+  cur.spracheAktiv = prefs.getBool("nw_sr", d.spracheAktiv);
+  cur.nachrichtenFeed = prefs.getString("nw_feed", d.nachrichtenFeed);
 }
 
 Settings get() {
@@ -140,6 +144,9 @@ void toJson(const Settings& s, JsonObject out) {
   l["farbe"] = colorToHex(s.lampeFarbe);
   l["ziel"] = s.lampeZiel;
   out["musik"]["lautstaerke"] = s.lautstaerke;
+  JsonObject n = out["nachrichten"].to<JsonObject>();
+  n["sprache"] = s.spracheAktiv;
+  n["feed"] = s.nachrichtenFeed;
 }
 
 bool applyJson(JsonObjectConst in, JsonObject errors) {
@@ -230,6 +237,18 @@ bool applyJson(JsonObjectConst in, JsonObject errors) {
       int v = m["lautstaerke"] | -1;
       if (v < 0 || v > 21) fail("musik.lautstaerke", "0 bis 21");
       else s.lautstaerke = v;
+    }
+  }
+  if (JsonObjectConst n = in["nachrichten"]) {
+    if (!n["sprache"].isNull()) s.spracheAktiv = n["sprache"].as<bool>();
+    if (!n["feed"].isNull()) {
+      String f = n["feed"] | "";
+      f.trim();
+      bool scheme = f.startsWith("https://") || f.startsWith("http://");
+      bool clean = true;
+      for (size_t i = 0; i < f.length(); i++) if ((uint8_t)f[i] <= ' ' || f[i] == '"') clean = false;
+      if (!scheme || !clean || f.length() < 12 || f.length() > 200) fail("nachrichten.feed", "Adresse eines Podcast-Feeds (https://…, bis 200 Zeichen)");
+      else s.nachrichtenFeed = f;
     }
   }
   if (in["ansicht"].is<const char*>()) {

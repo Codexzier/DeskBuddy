@@ -68,6 +68,26 @@ Mehrere Feeds sind über weitere Befehle möglich, zum Beispiel ein zweiter Befe
 6. **CPU-Last:** Spracherkennung und 3D-Figur teilen sich die zwei Kerne. Die Erkennung läuft auf Kern 0,
    das Rendering auf Kern 1. Beim Zuhören kann die Figur mit weniger Bildern pro Sekunde laufen.
 
+### Umsetzung (Stand 22.12.2026)
+
+Umgesetzt in `firmware/src/voice.*` und `firmware/src/news.*`, Bedienung auf der Musik-Seite der Weboberfläche.
+
+- **Arduino-Bibliothek reicht** (Punkt 3): `ESP_SR` aus dem Arduino-Core 3.3.4 bringt genau WakeNet9 „Hi ESP“
+  und MultiNet5 englisch mit. Kein Wechsel auf ESP-IDF nötig.
+- **Befehl:** „newsletter“ als Phoneme `NoZLfTk` (CMU-Wörterbuch, Werkzeug `multinet_g2p.py` aus esp-sr),
+  zusätzlich `NYoZLfTk` für die Aussprache „njuːz“.
+- **Speicher** (Punkt 4): App-Partitionen auf 4 MB vergrößert (Firmware jetzt 3,3 MB), Sprachmodell
+  `srmodels.bin` (2,4 MB) in der Partition `model` an 0xCF0000, aufspielen mit `pio run -t uploadmodel`.
+- **Hören und Abspielen** (Punkt 5): Der Player sendet über I2S0, das Mikrofon empfängt über I2S1 mit 16 kHz.
+  Beide brauchen dieselben Takt-Pins; die Firmware schaltet sie über die GPIO-Matrix um. Während einer
+  Wiedergabe (Musik, Nachrichten, Fehlerton) ist die Erkennung pausiert.
+- **Rückmeldung:** RGB-LED blau und „Ich hoere zu …“ am Display, solange auf den Befehl gewartet wird.
+  Bei laufenden Nachrichten zeigt das Display die Augen mit „Tippen = Stopp“, auch im Bilderrahmen.
+- **Kein „Pling“ nach dem Wake-Word:** Der Ton würde die Takt-Pins vom Mikrofon wegnehmen und den Anfang des
+  Befehls verschlucken. Fehlerton (`data/sounds/fehler.wav`) gibt es, wenn Feed oder Folge nicht klappen.
+- **Feed:** wird per HTTPS als Strom gelesen, höchstens 512 KB, bis zur ersten `<enclosure>`. Sendung oder
+  eigener Feed sind auf der Webseite einstellbar (Standard: tagesschau in 100 Sekunden).
+
 ### Abnahmekriterien
 
 - „Hi ESP“ wird im Raum aus ca. 1 m Abstand in mindestens 8 von 10 Versuchen erkannt.

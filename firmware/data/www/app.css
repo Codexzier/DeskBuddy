@@ -124,6 +124,9 @@ progress { width: 100%; accent-color: var(--accent); }
 
 /* Musik */
 .music-top { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+.music-bottom { display: grid; grid-template-columns: 1fr 340px; gap: 16px; flex: 1; min-height: 0; }
+.music-bottom > .card { overflow: auto; }
+.state-line { display: flex; align-items: center; gap: 8px; }
 .now .title { font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.list { width: 100%; border-collapse: collapse; }
 table.list td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
@@ -163,6 +166,6 @@ table.list tr:hover td { background: var(--panel2); }
   nav a { white-space: nowrap; padding: 8px 12px; }
   nav .version { display: none; }
   main { overflow: visible; padding: 14px; }
-  .cards, .cols, .form-grid, .photos-top, .music-top { grid-template-columns: 1fr; }
+  .cards, .cols, .form-grid, .photos-top, .music-top, .music-bottom { grid-template-columns: 1fr; }
   .grid-wrap { max-height: none; }
 }
