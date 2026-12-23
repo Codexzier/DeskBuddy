@@ -28,34 +28,52 @@ Pins: [docs/HARDWARE.md](../docs/HARDWARE.md).
 | `src/lamp.*` | Lampe über die REST-Schnittstelle des home-lightcontroller (Port 8088) |
 | `src/voice.*` | Spracherkennung ESP-SR: Mikrofon über I2S1, Wake-Word „Hi ESP“, Befehl „newsletter“ |
 | `src/news.*` | Podcast-Feed lesen (erste `<enclosure>`) und die neueste Folge abspielen |
-| `data/sounds/` | Fehlerton (WAV) |
+| `src/assets.*` | Eingebettete Webseite und Töne ausliefern bzw. ins LittleFS schreiben |
+| `data/sounds/` | Fehlerton (WAV), wird in die Firmware eingebettet und beim Start ins LittleFS geschrieben |
 | `tools/sr_model.py` | PlatformIO-Ziel `uploadmodel` für das Sprachmodell |
-| `data/www/` | Webseite (wird als LittleFS-Abbild geflasht) |
+| `data/www/` | Webseite, wird beim Build gzip-komprimiert in die Firmware eingebettet (`tools/embed_assets.py`) |
+| `tools/web_export.py` | PlatformIO-Ziel `webexport`: Manifeste und Teile für den Web-Flasher |
+| `tools/version.py` | Firmware-Version aus `DESKBUDDY_VERSION` (setzt der Release-Workflow aus dem Tag) |
 | `tools/mock_server.py` | Test-Server, um die Webseite ohne Hardware am PC auszuprobieren |
 
 ## Bauen und flashen
 
-Voraussetzung: [PlatformIO](https://platformio.org/install) (VS Code-Erweiterung oder `pip install platformio`).
+**Am einfachsten:** im Browser über den Web-Flasher <https://codexzier.github.io/DeskBuddy/>
+(Chrome, Edge oder Opera am Rechner). „Neu installieren“ für ein neues Board, „Update installieren“ für
+ein Board mit älterer Version. Bilder und Musik bleiben beim Update erhalten.
 
-1. Im Ordner `firmware` die Firmware bauen und aufspielen:
+Selbst bauen mit [PlatformIO](https://platformio.org/install) (VS Code-Erweiterung oder `pip install platformio`):
+
+1. Im Ordner `firmware` die Firmware bauen und aufspielen (enthält auch die Webseite):
    `pio run -t upload`
-2. Danach die Webseite (LittleFS-Abbild) aufspielen:
-   `pio run -t uploadfs`
-3. Einmalig das Sprachmodell aufspielen (2,4 MB, dauert ca. 1 Minute):
+2. Einmalig das Sprachmodell aufspielen (2,4 MB, dauert ca. 1 Minute):
    `pio run -t uploadmodel`
-4. Seriellen Monitor öffnen (optional):
+3. Seriellen Monitor öffnen (optional):
    `pio device monitor`
 
-Wichtig: Schritt 2 ist nötig, sonst zeigt DeskBuddy keine Webseite. Ohne Schritt 3 läuft alles außer dem
-Sprachbefehl; die Musik-Seite zeigt dann „Sprachmodell fehlt“.
+Ohne Schritt 2 läuft alles außer dem Sprachbefehl; die Musik-Seite zeigt dann „Sprachmodell fehlt“.
+`pio run -t uploadfs` ist nicht mehr nötig: Die Webseite steckt seit dem Web-Flasher in der Firmware, LittleFS
+enthält nur noch Bilder, Musik und Töne. Alte Webseiten-Dateien (`/www`) entfernt die Firmware beim Start.
 
-**Partitionen seit dem Sprachbefehl (Stand 22.12.2026):** App 2 × 4 MB, LittleFS an **0x810000** (4,9 MB),
-Sprachmodell an **0xCF0000** (3 MB). Wer von einer älteren Version kommt, spielt einmal alle drei Schritte auf.
-WLAN und PIN bleiben erhalten, Bilder und Musik im LittleFS (ohne microSD) gehen dabei verloren.
+**Partitionen (Stand 22.12.2026):** App 2 × 4 MB, LittleFS an **0x810000** (4,9 MB),
+Sprachmodell an **0xCF0000** (3 MB). Wer von einer Version vor dem 22.12.2026 kommt, nimmt einmal
+„Neu installieren“. WLAN und PIN bleiben erhalten, Bilder und Musik im LittleFS (ohne microSD) gehen dabei verloren.
 
-Für den Web-Flasher bedeutet das: Zusätzlich zu Bootloader, Partitionstabelle, `boot_app0` und App gehören
-`littlefs.bin` an **0x810000** und `srmodels.bin` (liegt nach dem Build in `.pio/build/deskbuddy/`) an
-**0xCF0000** ins Manifest.
+### Web-Flasher und Releases
+
+`pio run -t webexport` legt in `.pio/build/deskbuddy/web/` alles für den Web-Flasher ab:
+
+| Datei | Inhalt |
+|---|---|
+| `manifest.json` | Neuinstallation: Bootloader (0x0), Partitionen (0x8000), `boot_app0` (0xE000), Programm (0x10000), Sprachmodell (0xCF0000) |
+| `manifest-update.json` | Update: wie oben, ohne Sprachmodell |
+| `firmware/*.bin` | die einzelnen Teile |
+| `deskbuddy.merged.bin` | Bootloader bis Programm ab 0x0, für manuelles Flashen mit esptool |
+
+Die Offsets kommen aus `partitions.csv`. Ein Release mit Tag (z. B. `v0.2.0`) startet den Workflow
+`.github/workflows/release-firmware.yml`: Er baut die Firmware mit dieser Version, kopiert die Dateien nach
+`docs/` auf `main` und hängt `deskbuddy-<Tag>.merged.bin` ans Release. GitHub Pages veröffentlicht danach die
+neue Version.
 
 ## Ersteinrichtung
 

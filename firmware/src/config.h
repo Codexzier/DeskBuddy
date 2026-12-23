@@ -1,7 +1,9 @@
 #pragma once
 // DeskBuddy – feste Werte: Pins (Freenove FNK0104B, siehe docs/HARDWARE.md) und Standards
 
+#ifndef FIRMWARE_VERSION            // Release-Builds setzen die Version aus dem Git-Tag (tools/version.py)
 #define FIRMWARE_VERSION "0.1.0"
+#endif
 
 // Display ILI9341V (SPI)
 #define PIN_TFT_SCK   12

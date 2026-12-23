@@ -15,6 +15,7 @@
 #include "lamp.h"
 #include "voice.h"
 #include "news.h"
+#include "assets.h"
 
 static uint32_t bootPressedSince = 0;
 static uint32_t lastBootRelease = 0;
@@ -29,6 +30,7 @@ void setup() {
   log_i("DeskBuddy %s startet", FIRMWARE_VERSION);
 
   if (!LittleFS.begin(true)) log_e("LittleFS nicht verfügbar");
+  else assets::installFiles(LittleFS);   // Hinweistöne aus der Firmware, alte /www entfernen
   settings::begin();
   auth::begin();
   photos::begin();
