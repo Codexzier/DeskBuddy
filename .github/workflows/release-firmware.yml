@@ -1,0 +1,91 @@
+# Baut bei jedem veröffentlichten Release die Firmware und aktualisiert den Web-Flasher (docs/).
+# Ein Update ist damit nur noch: Release mit Tag (z. B. v0.2.0) auf GitHub veröffentlichen.
+name: Firmware für Web-Flasher
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write   # docs/ auf main committen, Datei ans Release hängen
+  pages: write      # Pages-Build nach dem Commit anstoßen
+
+concurrency:
+  group: web-flasher
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Quellcode des Release-Tags auschecken
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          path: src
+
+      - name: main für den Web-Flasher auschecken
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: PlatformIO-Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('src/firmware/platformio.ini') }}
+
+      - name: PlatformIO installieren
+        run: pip install --upgrade platformio
+
+      - name: Firmware bauen und Web-Flasher-Dateien erzeugen
+        working-directory: src/firmware
+        run: |
+          export DESKBUDDY_VERSION="${TAG#[vV]}"
+          pio run -e deskbuddy -t webexport
+
+      - name: Dateien nach docs/ kopieren
+        run: |
+          OUT=src/firmware/.pio/build/deskbuddy/web
+          rm -rf site/docs/firmware
+          mkdir -p site/docs/firmware
+          cp "$OUT"/firmware/*.bin site/docs/firmware/
+          cp "$OUT"/manifest.json "$OUT"/manifest-update.json site/docs/
+          jq -r '.version' site/docs/manifest.json
+          ls -l site/docs/firmware
+
+      - name: Auf main committen
+        working-directory: site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen am Web-Flasher."
+            exit 0
+          fi
+          git commit -m "Web-Flasher: Firmware ${TAG}"
+          git push origin HEAD:main
+
+      - name: Pages-Build anstoßen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" \
+            || echo "::warning::Pages-Build konnte nicht angestoßen werden. Ist GitHub Pages (main, /docs) aktiviert?"
+
+      - name: merged.bin ans Release hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp src/firmware/.pio/build/deskbuddy/web/deskbuddy.merged.bin "deskbuddy-${TAG}.merged.bin"
+          gh release upload "$TAG" "deskbuddy-${TAG}.merged.bin" --clobber --repo "${{ github.repository }}"

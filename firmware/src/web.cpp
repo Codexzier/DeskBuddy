@@ -11,10 +11,10 @@
 #include "lamp.h"
 #include "voice.h"
 #include "news.h"
+#include "assets.h"
 #include <ESPAsyncWebServer.h>
 #include <AsyncJson.h>
 #include <ArduinoJson.h>
-#include <LittleFS.h>
 #include <WiFi.h>
 #include <time.h>
 
@@ -581,16 +581,28 @@ void routesExtras() {
 
 // ----------------------------------------------------------------------------------- Seiten
 
+// Webseite liegt gzip-komprimiert in der Firmware (tools/embed_assets.py), nicht im LittleFS
+void sendAsset(AsyncWebServerRequest* req, const char* path) {
+  const EmbeddedAsset* a = assets::web(path);
+  if (!a) return req->send(404, "text/plain", "Nicht gefunden");
+  AsyncWebServerResponse* r = req->beginResponse(200, a->mime, a->data, a->len);
+  if (a->gzip) r->addHeader("Content-Encoding", "gzip");
+  r->addHeader("Cache-Control", "no-cache");
+  req->send(r);
+}
+
 void routesPages() {
   server.on("/", HTTP_GET, [](AsyncWebServerRequest* req) {
-    const char* page = net::mode() == net::Mode::Setup ? "/www/setup.html" : "/www/index.html";
-    req->send(LittleFS, page, "text/html");
+    sendAsset(req, net::mode() == net::Mode::Setup ? "/setup.html" : "/index.html");
   });
   server.on("/einrichtung", HTTP_GET, [](AsyncWebServerRequest* req) {
     if (!setupAllowed()) return req->redirect("/");
-    req->send(LittleFS, "/www/setup.html", "text/html");
+    sendAsset(req, "/setup.html");
   });
-  server.serveStatic("/", LittleFS, "/www/").setCacheControl("no-cache");
+  for (size_t i = 0; i < assets::webCount(); i++) {
+    const char* path = assets::webAt(i).path;
+    server.on(path, HTTP_GET, [path](AsyncWebServerRequest* req) { sendAsset(req, path); });
+  }
 
   server.onNotFound([](AsyncWebServerRequest* req) {
     // Captive Portal: fremde Adressen im Access Point auf die Einrichtung umleiten
